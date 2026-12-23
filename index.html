@@ -137,8 +137,10 @@ if(keys.length&&fail==keys.length)throw Error('Não foi possível obter odds. Ve
 live={at:Date.now(),events};for(const x in manual)delete manual[x];try{localStorage.setItem('bq_live',JSON.stringify(live))}catch(e){}
 build();status();render();st.textContent=`${events.length} jogos nas próximas 72 h, ${LEGS.length} seleções comparáveis${fail?', '+fail+' competições falharam':''}.`}
 catch(e){st.textContent=e.message}finally{$('upd').disabled=false}}
-$('upd').onclick=update;
-$('demo').onclick=()=>{live=null;build();status();render();$('st').textContent=''};
+let auto=true;
+$('upd').onclick=()=>{auto=false;update()};
+$('demo').onclick=()=>{auto=false;live=null;build();status();render();$('st').textContent=''};
 $('casa').onchange=()=>{try{localStorage.setItem('bq_casa',$('casa').value)}catch(e){}for(const x in manual)delete manual[x];build();render()};
 build();status();render();
+fetch('./odds.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(auto&&d&&Array.isArray(d.events)&&d.events.length&&d.at>(live?.events?.length?live.at||0:0)){live=d;for(const x in manual)delete manual[x];try{localStorage.setItem('bq_live',JSON.stringify(live))}catch(e){}build();status();render()}}).catch(()=>{});
 </script></body></html>
