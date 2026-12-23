@@ -572,6 +572,9 @@ html[data-theme="light"] .agent-spotlight{
     <label class="m">Chave The Odds API (opcional, guardada só no teu browser)
       <input id="key" type="password" placeholder="Chave The Odds API" style="width:100%;margin-top:4px">
     </label>
+    <label class="m">Código de Convite — ativa o Consultor Google IA sem chave
+      <input id="inviteCode" type="password" placeholder="Recebido no link ?convite=..." style="width:100%;margin-top:4px">
+    </label>
     <label class="m">Proxy Gemini sem chave (URL do Cloudflare Worker, opcional — ver <code>worker/README.md</code>)
       <input id="gemProxy" type="url" placeholder="https://prognostik-gemini-proxy....workers.dev" style="width:100%;margin-top:4px">
     </label>
@@ -2711,15 +2714,34 @@ function openSimulationModal(overrideLegs){
 // ---------- Chat Consultor IA (canto inferior direito) ----------
 const chatBox=$('ai-chat'),chatFab=$('ai-fab'),chatMsgs=$('ai-msgs'),chatIn=$('ai-in');
 const DEFAULT_GEMINI_PROXY_URL = 'https://prognostik-gemini-proxy.nuvio-iptv-worker.workers.dev';
+let inviteToken = '';
 let geminiProxyUrl = '';
 let geminiKey = '';
 try{
+  const sp = new URLSearchParams(location.search);
+  const urlInvite = (sp.get('convite') || '').trim();
+  if(urlInvite){
+    inviteToken = urlInvite;
+    localStorage.setItem('prog_invite_token', inviteToken);
+    sp.delete('convite');
+    const rest = sp.toString();
+    history.replaceState({}, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  }else{
+    inviteToken = (localStorage.getItem('prog_invite_token') || '').trim();
+  }
+  if($('inviteCode')) $('inviteCode').value = inviteToken;
   geminiProxyUrl = localStorage.getItem('prog_gemini_proxy') || '';
   if($('gemProxy')) $('gemProxy').value = geminiProxyUrl;
   geminiKey = localStorage.getItem('on_gemini_key') || '';
   if($('gemKey')) $('gemKey').value = geminiKey;
 }catch(e){}
 const activeGeminiProxy = () => (geminiProxyUrl || DEFAULT_GEMINI_PROXY_URL || '').trim();
+const canUseProxy = () => Boolean((geminiProxyUrl || '').trim() || (DEFAULT_GEMINI_PROXY_URL && inviteToken));
+if($('inviteCode')) $('inviteCode').onchange = () => {
+  inviteToken = $('inviteCode').value.trim();
+  try{ if(inviteToken) localStorage.setItem('prog_invite_token', inviteToken); else localStorage.removeItem('prog_invite_token'); }catch(e){}
+  updateAiSub();
+};
 if($('gemProxy')) $('gemProxy').onchange = () => {
   geminiProxyUrl = $('gemProxy').value.trim();
   try{ if(geminiProxyUrl) localStorage.setItem('prog_gemini_proxy', geminiProxyUrl); else localStorage.removeItem('prog_gemini_proxy'); }catch(e){}
@@ -2737,9 +2759,9 @@ const STOPWORDS=new Set(['jogo','jogos','odds','odd','qual','quais','sobre','ach
 function updateAiSub(){
   const realGames=new Set(LEGS.map(l=>l.e)).size;
   const inPlayCnt=liveScores.filter(m=>m.state==='in').length;
-  if(activeGeminiProxy()) $('ai-sub').textContent=`✨ Google IA ativo (sem chave) · ${realGames} jogos`;
+  if(canUseProxy()) $('ai-sub').textContent=`✨ Google IA ativo (convite verificado) · ${realGames} jogos`;
   else if(geminiKey) $('ai-sub').textContent=`✨ Gemini IA (chave pessoal) · ${realGames} jogos`;
-  else $('ai-sub').textContent=`Consultor Quant Local · ${realGames} jogos${inPlayCnt?` · ${inPlayCnt} ao vivo`:''}`;
+  else $('ai-sub').textContent=`Consultor Quant Local · ${realGames} jogos${inPlayCnt?` · ${inPlayCnt} ao vivo`:''} · 🔒 IA Google só por convite`;
 }
 function addChatMsg(role, html){
   const el=document.createElement('div');
@@ -3043,13 +3065,15 @@ async function askGemini(userText){
   const sys=`És o Consultor IA do site Prognostik. Responde sempre em português europeu, direto, útil e variado (não repitas sempre as mesmas apostas). Usa apenas os dados reais fornecidos em JSON abaixo; se uma equipa/árbitro/dado não estiver presente, diz claramente que não está disponível. Lembra brevemente o risco quando oportuno.\nDados atuais: ${JSON.stringify({jogoFocado:focused,boletimAtual:slipLegs,topValor:topEv,agentes:agSummary,resultadosAoVivo:liveSummary,totalJogos:activeEventIds().length})}`;
   const contents=[...chatState.history.slice(-6).map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.text}]})),{role:'user',parts:[{text:userText}]}];
   let txt='';
-  const proxy=activeGeminiProxy();
-  if(proxy){
-    const res=await fetch(proxy,{
+  if(canUseProxy()){
+    const hdrs={'Content-Type':'application/json'};
+    if(inviteToken)hdrs['X-Prognostik-Invite']=inviteToken;
+    const res=await fetch(activeGeminiProxy(),{
       method:'POST',
-      headers:{'Content-Type':'application/json'},
+      headers:hdrs,
       body:JSON.stringify({systemPrompt:sys,contents})
     });
+    if(res.status===401)throw new Error('Convite inválido');
     if(!res.ok)throw new Error('Proxy HTTP '+res.status);
     const data=await res.json();
     txt=data?.text||'';
@@ -3072,8 +3096,8 @@ async function sendChat(text){
   addChatMsg('user',clean(q));
   chatState.history.push({role:'user',text:q});
   chatIn.value='';
-  if(activeGeminiProxy()||geminiKey){
-    const waitEl=addChatMsg('bot','<span class="m">A pensar com Gemini IA...</span>');
+  if(canUseProxy()||geminiKey){
+    const waitEl=addChatMsg('bot','<span class="m">A pensar com Google IA...</span>');
     try{
       const reply=await askGemini(q);
       waitEl.innerHTML=reply;
@@ -3081,7 +3105,7 @@ async function sendChat(text){
       chatMsgs.scrollTop=chatMsgs.scrollHeight;
       return;
     }catch(err){
-      waitEl.innerHTML=answerAI(q)+`<div class="m" style="margin-top:6px;color:var(--warn)">⚠️ Gemini indisponível (${clean(err.message)}) — respondi em modo local.</div>`;
+      waitEl.innerHTML=answerAI(q)+`<div class="m" style="margin-top:6px;color:var(--warn)">⚠️ IA cloud indisponível (${clean(err.message)}) — respondi em modo local.</div>`;
       return;
     }
   }

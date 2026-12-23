@@ -23,7 +23,7 @@ function corsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Prognostik-Invite',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -37,6 +37,15 @@ function json(data, status, origin) {
       ...(origin ? corsHeaders(origin) : {}),
     },
   });
+}
+
+function safeEqual(a, b) {
+  const ea = new TextEncoder().encode(String(a));
+  const eb = new TextEncoder().encode(String(b));
+  if (ea.length !== eb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ea.length; i++) diff |= ea[i] ^ eb[i];
+  return diff === 0;
 }
 
 function checkRateLimit(ip) {
@@ -145,6 +154,13 @@ export default {
 
     if (request.method !== 'POST') {
       return json({ error: 'Método não permitido. Usa POST.' }, 405, origin);
+    }
+
+    if (env?.INVITE_TOKEN) {
+      const provided = (request.headers.get('X-Prognostik-Invite') || '').trim();
+      if (!provided || !safeEqual(provided, String(env.INVITE_TOKEN).trim())) {
+        return json({ error: 'Convite necessário ou inválido para usar a IA na cloud.' }, 401, origin);
+      }
     }
 
     if (!env?.GEMINI_API_KEY && !env?.AI) {
