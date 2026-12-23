@@ -18,7 +18,9 @@ Plataforma estática de análise, simulação multi-agente e aconselhamento de a
 - **Ciclo diário automático (GitHub Actions):**
   - **09:00 UTC:** recolhe odds, fecha resultados pendentes, atualiza as bancas dos agentes e escolhe as novas apostas do dia.
   - **23:55 UTC (`--settle`):** verifica placares finais via ESPN (sem gastar créditos da The Odds API), marca cada aposta como **GREEN** ou **RED**, atualiza as bancas e gera o diário de lições e ajustes de cada agente.
-- **Acompanhamento de Resultados ao Vivo (`📡 Ao Vivo`):** separador dedicado exclusivamente a **resultados em tempo real** (futebol europeu, NBA, ATP e WTA) via ESPN, com atualização automática a cada 45 segundos, **0 créditos** da The Odds API e etiquetas ao vivo nos jogos e nas apostas pendentes dos agentes.
+- **Jogos ao Vivo (`📡 Ao Vivo`) e Resultados Passados (`🏁 Resultados`):**
+  - **`📡 Ao Vivo`:** mostra exclusivamente os jogos **a decorrer naquele momento** (atualização automática a cada 30s via ESPN, **0 créditos API**), com etiquetas ao vivo também nos cartões de jogos e apostas dos agentes.
+  - **`🏁 Resultados`:** reúne os resultados passados recentes (futebol europeu, NBA de hoje/ontem e ténis) e destaca as **odds vencedoras** (vencedor 1X2/ML, totais Over/Under e handicaps/spreads a partir do fecho ESPN/DraftKings e `shadow.json`), com KPIs de surpresas (`@2.60+`) e filtros rápidos.
 - **Consultor de Chat IA (canto inferior direito):** responde a perguntas sobre jogos, equipas, resultados ao vivo, ligas, lesões, forma, handicaps, dicas `+EV`, combinadas seguras, avaliação do boletim e ranking dos agentes com base nos dados reais carregados. Suporta **Gemini sem chave** através do proxy seguro [`worker/gemini-proxy.js`](./worker/README.md) (Cloudflare Worker gratuito) ou chave pessoal opcional (BYOK) nas definições.
 
 ## Configuração do secret `ODDS_API_KEY`

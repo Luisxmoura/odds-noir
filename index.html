@@ -101,6 +101,7 @@ nav#nav button.on{
 }
 nav#nav button[data-t="Agentes"].on{background:linear-gradient(135deg,#7c3aed,#ec4899);box-shadow:0 4px 14px rgba(168,85,247,.3)}
 nav#nav button[data-t="Ao Vivo"].on{background:linear-gradient(135deg,#e11d48,#f43f5e);box-shadow:0 4px 14px rgba(244,63,94,.34)}
+nav#nav button[data-t="Resultados"].on{background:linear-gradient(135deg,#0d9488,#10b981);box-shadow:0 4px 14px rgba(16,185,129,.3)}
 nav#nav button[data-t="+EV"].on{background:linear-gradient(135deg,#059669,#10b981);box-shadow:0 4px 14px rgba(16,185,129,.28)}
 nav#nav button[data-t="Banca"].on{background:linear-gradient(135deg,#d97706,#f59e0b);box-shadow:0 4px 14px rgba(245,158,11,.28)}
 
@@ -459,6 +460,19 @@ html[data-theme="light"] .agent-spotlight{
 .live-pill{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
 .live-pill.in{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
 .live-pill.post{background:var(--g-bg);color:var(--g);border:1px solid var(--g-bd)}
+.win-odds-box{
+  margin-top:4px;padding:9px 11px;border-radius:10px;background:var(--bg2);
+  border:1px solid var(--line);display:flex;flex-direction:column;gap:6px;
+}
+.win-odds-list{display:flex;flex-wrap:wrap;gap:6px}
+.win-odd-pill{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;
+  font-size:12px;font-weight:700;background:var(--g-bg);color:var(--g);
+  border:1px solid var(--g-bd);font-variant-numeric:tabular-nums;
+}
+.win-odd-pill.upset{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-bd)}
+.win-odd-pill.meta{background:rgba(148,163,184,.12);color:var(--ink2);border-color:var(--line);font-weight:600;font-size:11px}
+.pre-odds-ref{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
 
 @media (max-width:600px){
   .wrap{padding:0 12px}
@@ -1171,10 +1185,10 @@ function agentVotesForLeg(l){
 }
 
 // ---------- Interface Principal ----------
-const TABS = ['Jogos','Ao Vivo','Combinadas','+EV','Agentes','Banca'];
+const TABS = ['Jogos','Ao Vivo','Resultados','Combinadas','+EV','Agentes','Banca'];
 let tab='Jogos', gSport='', gEV=false, gCons=false, gInj=false, gQuery='', gByVal=false, evFlt='';
 
-// ---------- Resultados ao Vivo (apenas placares via ESPN · 0 créditos API) ----------
+// ---------- Resultados ao Vivo (só em direto) & Resultados Passados (+ odds vencedoras) ----------
 const ESPN_LIVE_LEAGUES = [
   { path: 'basketball/nba', sport: 'B', league: 'NBA' },
   { path: 'soccer/por.1', sport: 'F', league: 'Primeira Liga' },
@@ -1184,11 +1198,16 @@ const ESPN_LIVE_LEAGUES = [
   { path: 'soccer/ger.1', sport: 'F', league: 'Bundesliga' },
   { path: 'soccer/fra.1', sport: 'F', league: 'Ligue 1' },
   { path: 'soccer/uefa.champions', sport: 'F', league: 'Champions League' },
+  { path: 'soccer/uefa.europa', sport: 'F', league: 'Europa League' },
   { path: 'tennis/atp', sport: 'T', league: 'ATP' },
   { path: 'tennis/wta', sport: 'T', league: 'WTA' },
 ];
 let liveScores = [], liveScoresAt = 0, liveScoresLoading = false;
-let lvState = 'ALL', lvSport = '', lvQuery = '';
+let lvSport = '', lvQuery = '';
+let shadowOdds = [];
+const finishedOddsCache = {};
+let finishedOddsLoading = false;
+let resSport = '', resUpsets = false, resWithOdds = false, resQuery = '';
 
 function translateLiveStatus(st, clock, period, sport, dateIso) {
   const state = st?.state || 'pre';
@@ -1241,6 +1260,8 @@ function parseEspnEvent(ev, meta) {
     const aWin = typeof away?.winner === 'boolean' ? away.winner : (state === 'post' && hSc !== '' && aSc !== '' && +aSc > +hSc);
     out.push({
       id: `${meta.path}:${comp?.id || ev?.id || hName + '_' + aName}`,
+      espnPath: meta.path,
+      espnEventId: String(ev?.id || comp?.id || ''),
       sport: meta.sport,
       league: meta.league,
       home: hName,
@@ -1260,14 +1281,169 @@ function parseEspnEvent(ev, meta) {
   return out;
 }
 
+function amToDec(raw) {
+  if (raw == null || raw === '') return null;
+  if (typeof raw === 'string' && /even|ev/i.test(raw)) return 2.0;
+  const n = Number(String(raw).replace(/[^\d.+-]/g, ''));
+  if (!Number.isFinite(n) || n === 0) return null;
+  if (Math.abs(n) < 15 && n > 1) return +n.toFixed(2);
+  return n > 0 ? +(1 + n / 100).toFixed(2) : +(1 + 100 / Math.abs(n)).toFixed(2);
+}
+function parseSpreadNum(raw) {
+  if (raw == null || raw === '') return null;
+  const n = Number(String(raw).replace(/[^\d.+-]/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+function parseTotalLine(raw) {
+  if (raw == null || raw === '') return null;
+  const n = Number(String(raw).replace(/[^\d.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+function gradeShadowOddsForMatch(m) {
+  if (!shadowOdds.length || m.state !== 'post' || m.homeScore === '' || m.awayScore === '') return null;
+  const hs = +m.homeScore, as = +m.awayScore;
+  if (!Number.isFinite(hs) || !Number.isFinite(as)) return null;
+  const isT = m.sport === 'T';
+  const matched = shadowOdds.filter(s =>
+    (!m.sport || s.sport === m.sport) &&
+    ((teamTokensMatch(s.home, m.home, isT) && teamTokensMatch(s.away, m.away, isT)) ||
+     (teamTokensMatch(s.home, m.away, isT) && teamTokensMatch(s.away, m.home, isT)))
+  );
+  if (!matched.length) return null;
+  const swapped = matched.length > 0 && teamTokensMatch(matched[0].home, m.away, isT) && !teamTokensMatch(matched[0].home, m.home, isT);
+  const winners = [], refs = [];
+  let maxWinOdd = 0;
+  for (const s of matched) {
+    const o = +s.odd;
+    if (!(o > 1)) continue;
+    const hVal = swapped ? as : hs, aVal = swapped ? hs : as;
+    let won = false;
+    if (s.market === 'h2h') {
+      if (s.side === 'home') refs.push(`1 @${o.toFixed(2)}`);
+      else if (s.side === 'draw') refs.push(`X @${o.toFixed(2)}`);
+      else if (s.side === 'away') refs.push(`2 @${o.toFixed(2)}`);
+      won = (s.side === 'home' && hVal > aVal) || (s.side === 'away' && aVal > hVal) || (s.side === 'draw' && hVal === aVal);
+    } else if (s.market === 'totals' && s.line != null) {
+      const tot = hVal + aVal, ln = +s.line;
+      won = (s.side === 'over' && tot > ln) || (s.side === 'under' && tot < ln);
+    } else if (s.market === 'spreads' && s.line != null) {
+      const ln = +s.line;
+      won = (s.side === 'home' && hVal + ln > aVal) || (s.side === 'away' && aVal + ln > hVal);
+    }
+    if (won) {
+      if (o > maxWinOdd) maxWinOdd = o;
+      winners.push({ label: s.label, odd: o, isSurprise: o >= 2.6 });
+    }
+  }
+  if (!winners.length) return null;
+  return {
+    loaded: true,
+    source: 'Mercado EU (Shadow)',
+    winners: winners.slice(0, 5),
+    refText: refs.length ? `Pré-jogo: ${[...new Set(refs)].join(' · ')}` : '',
+    maxWinOdd,
+  };
+}
+function extractWinningOddsFromPickcenter(m, pc) {
+  if (!pc || m.homeScore === '' || m.awayScore === '') return { loaded: true, source: '', winners: [], refText: '', maxWinOdd: 0 };
+  const hs = +m.homeScore, as = +m.awayScore;
+  if (!Number.isFinite(hs) || !Number.isFinite(as)) return { loaded: true, source: '', winners: [], refText: '', maxWinOdd: 0 };
+  const hDec = amToDec(pc?.moneyline?.home?.close?.odds ?? pc?.moneyline?.home?.open?.odds ?? pc?.homeTeamOdds?.moneyLine);
+  const aDec = amToDec(pc?.moneyline?.away?.close?.odds ?? pc?.moneyline?.away?.open?.odds ?? pc?.awayTeamOdds?.moneyLine);
+  const dDec = amToDec(pc?.moneyline?.draw?.close?.odds ?? pc?.moneyline?.draw?.open?.odds ?? pc?.drawOdds?.moneyLine);
+  const winners = [];
+  const refs = [];
+  if (hDec) refs.push(`1 @${hDec.toFixed(2)}`);
+  if (dDec) refs.push(`X @${dDec.toFixed(2)}`);
+  if (aDec) refs.push(`2 @${aDec.toFixed(2)}`);
+
+  if (hs > as && hDec) winners.push({ label: `Vencedor ${m.home}`, odd: hDec, isSurprise: hDec >= 2.6 });
+  else if (as > hs && aDec) winners.push({ label: `Vencedor ${m.away}`, odd: aDec, isSurprise: aDec >= 2.6 });
+  else if (hs === as && dDec) winners.push({ label: 'Empate', odd: dDec, isSurprise: dDec >= 2.6 });
+
+  const ouLine = parseTotalLine(pc?.total?.over?.close?.line ?? pc?.total?.over?.open?.line ?? pc?.overUnder);
+  const oDec = amToDec(pc?.total?.over?.close?.odds ?? pc?.total?.over?.open?.odds ?? pc?.overOdds);
+  const uDec = amToDec(pc?.total?.under?.close?.odds ?? pc?.total?.under?.open?.odds ?? pc?.underOdds);
+  const unit = m.sport === 'F' ? 'golos' : (m.sport === 'B' ? 'pontos' : 'jogos');
+  if (ouLine != null) {
+    const tot = hs + as;
+    if (tot > ouLine && oDec) winners.push({ label: `Mais de ${ouLine} ${unit}`, odd: oDec, isSurprise: oDec >= 2.6 });
+    else if (tot < ouLine && uDec) winners.push({ label: `Menos de ${ouLine} ${unit}`, odd: uDec, isSurprise: uDec >= 2.6 });
+  }
+
+  const hSpLine = parseSpreadNum(pc?.pointSpread?.home?.close?.line ?? pc?.pointSpread?.home?.open?.line ?? pc?.spread);
+  const hSpDec = amToDec(pc?.pointSpread?.home?.close?.odds ?? pc?.pointSpread?.home?.open?.odds ?? pc?.homeTeamOdds?.spreadOdds);
+  const aSpLine = parseSpreadNum(pc?.pointSpread?.away?.close?.line ?? pc?.pointSpread?.away?.open?.line ?? (hSpLine != null ? -hSpLine : null));
+  const aSpDec = amToDec(pc?.pointSpread?.away?.close?.odds ?? pc?.pointSpread?.away?.open?.odds ?? pc?.awayTeamOdds?.spreadOdds);
+  const fmtLn = v => (v > 0 ? '+' + v : String(v));
+  if (hSpLine != null && hSpDec && hs + hSpLine > as) {
+    winners.push({ label: `${m.home} (${fmtLn(hSpLine)})`, odd: hSpDec, isSurprise: hSpDec >= 2.6 });
+  } else if (aSpLine != null && aSpDec && as + aSpLine > hs) {
+    winners.push({ label: `${m.away} (${fmtLn(aSpLine)})`, odd: aSpDec, isSurprise: aSpDec >= 2.6 });
+  }
+
+  const maxWinOdd = winners.reduce((mx, w) => Math.max(mx, w.odd), 0);
+  const prov = pc?.provider?.name ? `${pc.provider.name} (ESPN)` : 'ESPN';
+  return { loaded: true, source: winners.length ? prov : '', winners, refText: refs.length ? `Pré-jogo: ${refs.join(' · ')}` : '', maxWinOdd };
+}
+
+async function fetchOneFinishedOdd(m) {
+  const sh = gradeShadowOddsForMatch(m);
+  if (sh && sh.winners.length) { finishedOddsCache[m.id] = sh; return; }
+  if (!m.espnPath || !m.espnEventId || m.sport === 'T') {
+    finishedOddsCache[m.id] = { loaded: true, source: '', winners: [], refText: '', maxWinOdd: 0 };
+    return;
+  }
+  try {
+    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${m.espnPath}/summary?event=${m.espnEventId}`, { cache: 'default' });
+    if (!r.ok) { finishedOddsCache[m.id] = { loaded: true, source: '', winners: [], refText: '', maxWinOdd: 0 }; return; }
+    const d = await r.json();
+    const pc = d?.pickcenter?.[0] || null;
+    finishedOddsCache[m.id] = extractWinningOddsFromPickcenter(m, pc);
+  } catch (e) {
+    finishedOddsCache[m.id] = { loaded: true, source: '', winners: [], refText: '', maxWinOdd: 0 };
+  }
+}
+
+async function loadFinishedOddsForVisible(limit = 24) {
+  if (finishedOddsLoading) return;
+  const targets = liveScores
+    .filter(m => m.state === 'post' && (!resSport || m.sport === resSport) && !finishedOddsCache[m.id])
+    .slice(0, limit);
+  if (!targets.length) return;
+  finishedOddsLoading = true;
+  if (tab === 'Resultados') render();
+  try {
+    for (let i = 0; i < targets.length; i += 6) {
+      await Promise.allSettled(targets.slice(i, i + 6).map(fetchOneFinishedOdd));
+      if (tab === 'Resultados') render();
+    }
+  } finally {
+    finishedOddsLoading = false;
+    if (tab === 'Resultados') render();
+  }
+}
+
+async function loadSingleFinishedOdd(matchId) {
+  const m = liveScores.find(x => x.id === matchId);
+  if (!m) return;
+  await fetchOneFinishedOdd(m);
+  if (tab === 'Resultados') render();
+}
+
 async function fetchLiveScores(manualRefresh = false) {
   if (liveScoresLoading) return;
   liveScoresLoading = true;
-  if (manualRefresh && tab === 'Ao Vivo') render();
+  if (manualRefresh && (tab === 'Ao Vivo' || tab === 'Resultados')) render();
   try {
+    const yest = new Date(Date.now() - 864e5).toISOString().slice(0, 10).replaceAll('-', '');
+    const tasks = [
+      ...ESPN_LIVE_LEAGUES.map(meta => ({ meta, url: `https://site.api.espn.com/apis/site/v2/sports/${meta.path}/scoreboard` })),
+      { meta: { path: 'basketball/nba', sport: 'B', league: 'NBA' }, url: `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${yest}` },
+    ];
     const results = await Promise.allSettled(
-      ESPN_LIVE_LEAGUES.map(async meta => {
-        const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${meta.path}/scoreboard`, { cache: 'no-store' });
+      tasks.map(async ({ meta, url }) => {
+        const r = await fetch(url, { cache: 'no-store' });
         if (!r.ok) return [];
         const d = await r.json();
         return (d?.events || []).flatMap(ev => parseEspnEvent(ev, meta));
@@ -1291,7 +1467,8 @@ async function fetchLiveScores(manualRefresh = false) {
   } finally {
     liveScoresLoading = false;
     updateAiSub();
-    if (tab === 'Ao Vivo' || tab === 'Jogos' || tab === 'Agentes') render();
+    if (tab === 'Ao Vivo' || tab === 'Resultados' || tab === 'Jogos' || tab === 'Agentes') render();
+    if (tab === 'Resultados') loadFinishedOddsForVisible(24);
   }
 }
 
@@ -1317,77 +1494,169 @@ function findLiveScoreForMatch(home, away, sport) {
   ) || null;
 }
 
+function renderScoreCard(m, includeWinningOdds = false) {
+  const cls = m.state === 'in' ? 'is-live' : (m.state === 'post' ? 'is-post' : '');
+  const stBadge = m.state === 'in'
+    ? `<span class="badge b-bad"><span class="live-dot"></span> ${clean(m.statusText)}</span>`
+    : `<span class="badge b-ok">🏁 ${clean(m.statusText)}</span>`;
+  const hCls = m.state === 'post' ? (m.homeWinner ? 'win' : 'lose') : '';
+  const aCls = m.state === 'post' ? (m.awayWinner ? 'win' : 'lose') : '';
+  const lblSplit = m.sport === 'B' ? 'Q' : (m.sport === 'T' ? 'S' : 'P');
+  const splitsHtml = (m.lsH.length && m.lsA.length && m.lsH.length === m.lsA.length)
+    ? `<div class="lcard-splits">${m.lsH.map((vh, i) => `<span>${lblSplit}${i + 1}: <b>${clean(vh)}-${clean(m.lsA[i])}</b></span>`).join('')}</div>`
+    : '';
+  let winOddsHtml = '';
+  if (includeWinningOdds) {
+    const info = finishedOddsCache[m.id];
+    const hs = +m.homeScore, as = +m.awayScore;
+    const derivedTags = [];
+    if (m.sport === 'F' && Number.isFinite(hs) && Number.isFinite(as)) {
+      derivedTags.push(hs > 0 && as > 0 ? 'BTTS Sim' : 'BTTS Não');
+      derivedTags.push(hs + as > 2.5 ? '+2.5 golos' : '-2.5 golos');
+    }
+    if (!info) {
+      winOddsHtml = `<div class="win-odds-box"><div class="row" style="margin:0"><span class="m">${finishedOddsLoading ? '⏳ A carregar odds vencedoras...' : 'Odds de fecho por carregar'}</span>${!finishedOddsLoading ? `<button type="button" class="icon-btn" data-loadodd="${clean(m.id)}">🔍 Ver odds</button>` : ''}</div></div>`;
+    } else if (info.winners && info.winners.length) {
+      winOddsHtml = `<div class="win-odds-box">
+        <div class="row" style="margin:0"><span class="m" style="font-weight:700;color:var(--ink2)">🏆 Odds que ganharam</span><span class="m" style="font-size:11px">${clean(info.source)}</span></div>
+        <div class="win-odds-list">
+          ${info.winners.map(w => `<span class="win-odd-pill ${w.isSurprise ? 'upset' : ''}">${w.isSurprise ? '🔥 ' : '✓ '}${clean(w.label)} <b>@${w.odd.toFixed(2)}</b></span>`).join('')}
+          ${derivedTags.map(t => `<span class="win-odd-pill meta">${t}</span>`).join('')}
+        </div>
+        ${info.refText ? `<div class="pre-odds-ref">${clean(info.refText)}</div>` : ''}
+      </div>`;
+    } else {
+      const winnerTxt = m.homeWinner ? m.home : (m.awayWinner ? m.away : (hs === as ? 'Empate' : '—'));
+      winOddsHtml = `<div class="win-odds-box">
+        <div class="win-odds-list"><span class="win-odd-pill meta">🏆 ${clean(winnerTxt)}</span>${derivedTags.map(t => `<span class="win-odd-pill meta">${t}</span>`).join('')}</div>
+        <div class="pre-odds-ref">Sem odds de fecho publicadas na ESPN para este jogo.</div>
+      </div>`;
+    }
+  }
+  return `<article class="lcard ${cls}">
+    <div class="lcard-top">
+      <div class="gcard-meta"><span class="tag ${m.sport}">${ICO[m.sport]} ${SP[m.sport]}</span><span class="lg-tag">${clean(m.league)}</span>${m.state === 'post' && m.date ? `<span class="m">${whenShort(m.date)}</span>` : ''}</div>
+      ${stBadge}
+    </div>
+    <div class="lcard-teams">
+      <div class="lcard-row ${hCls}"><span>${clean(m.home)}</span><span class="sc">${clean(m.homeScore || '0')}</span></div>
+      <div class="lcard-row ${aCls}"><span>${clean(m.away)}</span><span class="sc">${clean(m.awayScore || '0')}</span></div>
+    </div>
+    ${splitsHtml}
+    ${winOddsHtml}
+    ${m.venue ? `<div class="m" style="font-size:11px">🏟️ ${clean(m.venue)}</div>` : ''}
+  </article>`;
+}
+
 function renderAoVivo() {
-  const inCnt = liveScores.filter(m => m.state === 'in').length;
-  const postCnt = liveScores.filter(m => m.state === 'post').length;
-  const preCnt = liveScores.filter(m => m.state === 'pre').length;
+  const liveOnly = liveScores.filter(m => m.state === 'in');
   const updTxt = liveScoresAt ? new Date(liveScoresAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
   const q = norm(lvQuery);
-  const filtered = liveScores.filter(m => {
-    if (lvState !== 'ALL' && m.state !== lvState) return false;
+  const filtered = liveOnly.filter(m => {
     if (lvSport && m.sport !== lvSport) return false;
     if (q && !norm(`${m.home} ${m.away} ${m.league}`).includes(q)) return false;
     return true;
   });
+  const nextUp = liveScores.filter(m => m.state === 'pre').slice(0, 4);
 
-  const renderCard = m => {
-    const cls = m.state === 'in' ? 'is-live' : (m.state === 'post' ? 'is-post' : '');
-    const stBadge = m.state === 'in'
-      ? `<span class="badge b-bad"><span class="live-dot"></span> ${clean(m.statusText)}</span>`
-      : m.state === 'post'
-        ? `<span class="badge b-ok">🏁 ${clean(m.statusText)}</span>`
-        : `<span class="badge b-fair">🕒 ${clean(m.statusText)}</span>`;
-    const showScore = m.state !== 'pre' && (m.homeScore !== '' || m.awayScore !== '');
-    const hCls = m.state === 'post' ? (m.homeWinner ? 'win' : 'lose') : '';
-    const aCls = m.state === 'post' ? (m.awayWinner ? 'win' : 'lose') : '';
-    const lblSplit = m.sport === 'B' ? 'Q' : (m.sport === 'T' ? 'S' : 'P');
-    const splitsHtml = (m.lsH.length && m.lsA.length && m.lsH.length === m.lsA.length)
-      ? `<div class="lcard-splits">${m.lsH.map((vh, i) => `<span>${lblSplit}${i + 1}: <b>${clean(vh)}-${clean(m.lsA[i])}</b></span>`).join('')}</div>`
-      : '';
-    return `<article class="lcard ${cls}">
-      <div class="lcard-top">
-        <div class="gcard-meta"><span class="tag ${m.sport}">${ICO[m.sport]} ${SP[m.sport]}</span><span class="lg-tag">${clean(m.league)}</span></div>
-        ${stBadge}
-      </div>
-      <div class="lcard-teams">
-        <div class="lcard-row ${hCls}"><span>${clean(m.home)}</span><span class="sc">${showScore ? clean(m.homeScore || '0') : '—'}</span></div>
-        <div class="lcard-row ${aCls}"><span>${clean(m.away)}</span><span class="sc">${showScore ? clean(m.awayScore || '0') : '—'}</span></div>
-      </div>
-      ${splitsHtml}
-      ${m.venue ? `<div class="m" style="font-size:11px">🏟️ ${clean(m.venue)}</div>` : ''}
-    </article>`;
-  };
-
-  const groups = [
-    ['in', `🔴 Em Direto Agora (${filtered.filter(m => m.state === 'in').length})`],
-    ['post', `✅ Resultados Terminados (${filtered.filter(m => m.state === 'post').length})`],
-    ['pre', `🕒 Próximos Jogos (${filtered.filter(m => m.state === 'pre').length})`],
-  ].filter(([k]) => filtered.some(m => m.state === k));
-
-  const body = groups.length
-    ? groups.map(([k, title]) => `<div class="sec-title">${title}</div><div class="live-grid">${filtered.filter(m => m.state === k).map(renderCard).join('')}</div>`).join('')
-    : `<div class="card"><p class="m" style="margin:0">${liveScoresLoading ? 'A carregar placares ao vivo...' : 'Nenhum jogo encontrado para este filtro.'}</p></div>`;
+  const body = filtered.length
+    ? `<div class="sec-title">🔴 A decorrer agora (${filtered.length})</div><div class="live-grid">${filtered.map(m => renderScoreCard(m, false)).join('')}</div>`
+    : `<div class="card" style="--s:var(--red)">
+        <h4 style="margin:0 0 6px;font-size:16px">📡 ${liveScoresLoading ? 'A procurar jogos ao vivo...' : 'Nenhum jogo a decorrer neste momento'}</h4>
+        <div class="m">${lvSport || q ? 'Experimenta limpar o filtro de desporto ou pesquisa.' : 'Esta aba mostra exclusivamente jogos que estão em campo agora. Assim que um jogo começar, aparece aqui automaticamente (refresh a cada 30s).'}</div>
+        ${nextUp.length ? `<div style="margin-top:10px"><div class="m" style="font-weight:700;margin-bottom:6px">🕒 Próximos a começar:</div><div style="display:flex;flex-direction:column;gap:5px">${nextUp.map(m => `<div class="m">${ICO[m.sport]} <b>${clean(m.home)} - ${clean(m.away)}</b> <span class="lg-tag">${clean(m.league)}</span> · ${clean(m.statusText)}</div>`).join('')}</div></div>` : ''}
+        <div class="act-row" style="margin-top:12px">
+          <button type="button" class="btn-pri" data-t="Resultados">🏁 Ver Resultados Passados &amp; Odds</button>
+          <button type="button" data-a="refreshlive">🔄 Verificar novamente</button>
+        </div>
+      </div>`;
 
   return `<div class="row" style="margin:0 0 12px">
     <div>
-      <h3 style="margin:0;font-size:18px">📡 Resultados ao Vivo</h3>
-      <div class="m"><span style="color:var(--red);font-weight:700">${inCnt} em direto</span> · ${postCnt} terminados · ${preCnt} agendados · Atualizado às <b>${updTxt}</b></div>
+      <h3 style="margin:0;font-size:18px">📡 Jogos ao Vivo Agora</h3>
+      <div class="m"><span style="color:var(--red);font-weight:700">${liveOnly.length} a decorrer</span> neste momento · Atualização automática a cada 30s (última: <b>${updTxt}</b>)</div>
     </div>
     <button type="button" class="btn-pri" data-a="refreshlive" ${liveScoresLoading ? 'disabled' : ''}>${liveScoresLoading ? '⏳ A atualizar...' : '🔄 Atualizar agora'}</button>
   </div>
   <div class="toolbar">
-    ${[['ALL', 'Todos'], ['in', `🔴 Em Direto (${inCnt})`], ['post', `✅ Terminados (${postCnt})`], ['pre', `🕒 Agendados (${preCnt})`]].map(([k, t]) => `<button type="button" class="chip ${lvState === k ? 'on' : ''}" data-lvs="${k}">${t}</button>`).join('')}
     ${[['', 'Todos desportos'], ['F', '⚽ Futebol'], ['B', '🏀 Basket'], ['T', '🎾 Ténis']].map(([k, t]) => `<button type="button" class="chip ${k ? 'sp-' + k : ''} ${lvSport === k ? 'on' : ''}" data-lvsp="${k}">${t}</button>`).join('')}
     <input class="search" id="lvSearch" type="search" placeholder="Pesquisar equipa ou liga..." value="${clean(lvQuery)}">
   </div>
   ${body}
-  <div class="m" style="margin-top:16px">Apenas resultados e placares em tempo real via ESPN (0 créditos da The Odds API · atualização automática a cada 45s).</div>`;
+  <div class="m" style="margin-top:16px">Apenas placares em tempo real de jogos a decorrer (ESPN · 0 créditos da The Odds API).</div>`;
+}
+
+function renderResultados() {
+  const posts = liveScores.filter(m => m.state === 'post');
+  const withOdds = posts.filter(m => (finishedOddsCache[m.id]?.winners?.length || 0) > 0);
+  const surprises = withOdds.filter(m => (finishedOddsCache[m.id]?.maxWinOdd || 0) >= 2.6);
+  let bestOdd = null;
+  for (const m of withOdds) {
+    const w = [...(finishedOddsCache[m.id]?.winners || [])].sort((a, b) => b.odd - a.odd)[0];
+    if (w && (!bestOdd || w.odd > bestOdd.odd)) bestOdd = { ...w, match: `${m.home} - ${m.away}` };
+  }
+
+  const dashHtml = `<div class="dash-grid">
+    <div class="dash-card" style="--dc:var(--acc2)">
+      <small>🏁 Resultados Recentes</small>
+      <b class="dv num">${posts.length}</b>
+      <span class="ds">Futebol, NBA &amp; Ténis (ESPN)</span>
+    </div>
+    <button type="button" class="dash-card clickable" style="--dc:var(--g)" data-a="reswithodds">
+      <small>💎 Com Odds de Fecho</small>
+      <b class="dv num" style="color:var(--g)">${withOdds.length}</b>
+      <span class="ds">${resWithOdds ? 'Filtro ativo (ver todos)' : 'Clica para filtrar só com odds'}</span>
+    </button>
+    <button type="button" class="dash-card clickable" style="--dc:var(--warn)" data-a="resupset">
+      <small>🔥 Surpresas (@2.60+)</small>
+      <b class="dv num" style="color:var(--warn)">${surprises.length}</b>
+      <span class="ds">${resUpsets ? 'Filtro ativo (ver todos)' : 'Odds altas que deram GREEN'}</span>
+    </button>
+    <div class="dash-card" style="--dc:#a855f7">
+      <small>🏆 Maior Odd Vencedora</small>
+      <b class="dv num" style="color:var(--g)">${bestOdd ? '@' + bestOdd.odd.toFixed(2) : '—'}</b>
+      <span class="ds">${bestOdd ? `${clean(bestOdd.label)} (${clean(bestOdd.match)})` : (finishedOddsLoading ? 'A carregar...' : 'Clica p/ carregar odds')}</span>
+    </div>
+  </div>`;
+
+  const q = norm(resQuery);
+  const filtered = posts.filter(m => {
+    if (resSport && m.sport !== resSport) return false;
+    if (resWithOdds && !(finishedOddsCache[m.id]?.winners?.length > 0)) return false;
+    if (resUpsets && !((finishedOddsCache[m.id]?.maxWinOdd || 0) >= 2.6)) return false;
+    if (q && !norm(`${m.home} ${m.away} ${m.league}`).includes(q)) return false;
+    return true;
+  });
+
+  const uncachedCount = posts.filter(m => (!resSport || m.sport === resSport) && !finishedOddsCache[m.id]).length;
+  const body = filtered.length
+    ? `<div class="sec-title">🏁 Jogos Terminados (${filtered.length})</div><div class="live-grid">${filtered.map(m => renderScoreCard(m, true)).join('')}</div>`
+    : `<div class="card"><p class="m" style="margin:0">${liveScoresLoading ? 'A carregar resultados...' : 'Nenhum resultado corresponde aos filtros atuais.'}</p></div>`;
+
+  return `<div class="row" style="margin:0 0 12px">
+    <div>
+      <h3 style="margin:0;font-size:18px">🏁 Resultados Passados &amp; Odds Vencedoras</h3>
+      <div class="m">Placares finais recentes com as <b>odds que ganharam</b> (vencedor, totais e handicaps via fecho ESPN/DraftKings e Shadow · 0 créditos API).</div>
+    </div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap">
+      ${uncachedCount ? `<button type="button" class="btn-pri" data-a="loadmoreodds" ${finishedOddsLoading ? 'disabled' : ''}>${finishedOddsLoading ? '⏳ A carregar odds...' : `🔄 Carregar mais odds (${uncachedCount})`}</button>` : ''}
+      <button type="button" data-a="refreshlive" ${liveScoresLoading ? 'disabled' : ''}>🔄 Atualizar</button>
+    </div>
+  </div>
+  ${dashHtml}
+  <div class="toolbar">
+    ${[['', 'Todos'], ['F', '⚽ Futebol'], ['B', '🏀 Basket'], ['T', '🎾 Ténis']].map(([k, t]) => `<button type="button" class="chip ${k ? 'sp-' + k : ''} ${resSport === k ? 'on' : ''}" data-ressp="${k}">${t}</button>`).join('')}
+    <button type="button" class="chip cons-on ${resUpsets ? 'on' : ''}" data-a="resupset">🔥 Só Surpresas (@2.60+)</button>
+    <button type="button" class="chip ev-on ${resWithOdds ? 'on' : ''}" data-a="reswithodds">💎 Só com Odds</button>
+    <input class="search" id="resSearch" type="search" placeholder="Pesquisar equipa ou liga..." value="${clean(resQuery)}">
+  </div>
+  ${body}`;
 }
 
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
   if (tab === 'Ao Vivo' || liveScores.some(m => m.state === 'in')) fetchLiveScores(false);
-}, 45000);
+}, 30000);
 const game = e => EV[e] ? EV[e].slice(1).join(' - ') : e;
 const whenShort = iso => iso ? new Date(iso).toLocaleString('pt-PT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
 function evBadge(p,o){
@@ -1877,12 +2146,13 @@ function status(){
 
 function render(){
   status();
-  const icons={Jogos:'🏟️','Ao Vivo':'📡',Combinadas:'🎯','+EV':'💎',Agentes:'🤖',Banca:'💰'};
+  const icons={Jogos:'🏟️','Ao Vivo':'📡',Resultados:'🏁',Combinadas:'🎯','+EV':'💎',Agentes:'🤖',Banca:'💰'};
   const inPlayCnt=liveScores.filter(m=>m.state==='in').length;
   $('nav').innerHTML=TABS.map(t=>`<button type="button" data-t="${t}" class="${t===tab?'on':''}">${icons[t]} ${t}${t==='Ao Vivo'&&inPlayCnt?` <span class="live-dot" style="margin-left:3px"></span><b>${inPlayCnt}</b>`:''}</button>`).join('');
   let h='';
   if(tab==='Jogos')h=renderJogos();
   else if(tab==='Ao Vivo')h=renderAoVivo();
+  else if(tab==='Resultados')h=renderResultados();
   else if(tab==='Combinadas')h=renderCombinadas();
   else if(tab==='+EV')h=renderEV();
   else if(tab==='Agentes')h=renderAgentes();
@@ -1894,6 +2164,8 @@ function render(){
   if(gs)gs.oninput=()=>{gQuery=gs.value;const pos=gs.selectionStart;render();const n=$('gSearch');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
   const lvs=$('lvSearch');
   if(lvs)lvs.oninput=()=>{lvQuery=lvs.value;const pos=lvs.selectionStart;render();const n=$('lvSearch');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
+  const ress=$('resSearch');
+  if(ress)ress.oninput=()=>{resQuery=ress.value;const pos=ress.selectionStart;render();const n=$('resSearch');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
   if(tab==='Banca')updateCalculators();
   renderSlip();
 }
@@ -1913,12 +2185,16 @@ function xray(id){
 
 // ---------- Eventos Globais ----------
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg],[data-lvs],[data-lvsp]');
+  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd]');
   if(!el)return;
   if(el.tagName==='A')e.preventDefault();
   const d=el.dataset,a=d.a;
-  if(d.lvs!=null){lvState=d.lvs;render();return}
   if(d.lvsp!=null){lvSport=d.lvsp;render();return}
+  if(d.ressp!=null){resSport=d.ressp;render();loadFinishedOddsForVisible(24);return}
+  if(d.loadodd){loadSingleFinishedOdd(d.loadodd);return}
+  if(a==='resupset'){resUpsets=!resUpsets;render();return}
+  if(a==='reswithodds'){resWithOdds=!resWithOdds;render();return}
+  if(a==='loadmoreodds'){loadFinishedOddsForVisible(48);return}
   if(a==='refreshlive'){fetchLiveScores(true);return}
   if(d.simag){simulateAgentCycle(d.simag);return}
   if(d.genag){generateNewPickForAgent(d.genag);return}
@@ -1944,7 +2220,7 @@ document.addEventListener('click', e => {
   }
   if(d.x)return xray(d.x);
   if(d.r)return reg(d.r);
-  if(d.t)tab=d.t;
+  if(d.t){tab=d.t;if(tab==='Resultados'){render();loadFinishedOddsForVisible(24);return}}
   if(d.f!=null)evFlt=d.f;
   if(d.gs!=null)gSport=d.gs;
   if(d.ag)activeAgentId=d.ag;
@@ -2595,16 +2871,21 @@ function answerAI(raw){
     return`<b>💰 Gestão de Stake para ${bankVal.toFixed(2)}€:</b><div class="adv-box"><div class="m">• Simples de valor (+EV): <b>${simp}€</b> (1.5%)</div><div class="m">• Favorito seguro: <b>${safe}€</b> (2.0%)</div><div class="m">• Combinada (dupla/tripla): <b>${comb}€</b> (0.8%)</div></div>${extra}`;
   }
 
-  // 6) Resultados ao vivo / placares finais
-  if(/\b(ao vivo|direto|em direto|resultado|resultados|placar|placares|quanto esta|como esta o jogo|quem esta a ganhar)\b/.test(q)){
-    const tks=q.split(' ').filter(t=>t.length>=4&&!STOPWORDS.has(t)&&!/^(vivo|direto|resultado|resultados|placar|placares|quanto|ganhar)$/.test(t));
+  // 6) Resultados ao vivo (em direto) / resultados passados (+ odds vencedoras)
+  if(/\b(ao vivo|direto|em direto|resultado|resultados|placar|placares|quanto esta|como esta o jogo|quem esta a ganhar|odds que ganharam|odds vencedoras)\b/.test(q)){
+    const wantLiveOnly=/\b(ao vivo|direto|em direto|quanto esta|como esta o jogo|quem esta a ganhar)\b/.test(q);
+    const tks=q.split(' ').filter(t=>t.length>=4&&!STOPWORDS.has(t)&&!/^(vivo|direto|resultado|resultados|placar|placares|quanto|ganhar|ganharam|vencedoras)$/.test(t));
     const hit=tks.length?liveScores.filter(m=>tks.some(t=>norm(m.home+' '+m.away).includes(t))).slice(0,4):[];
-    const list=hit.length?hit:(liveScores.filter(m=>m.state==='in').length?liveScores.filter(m=>m.state==='in').slice(0,6):liveScores.filter(m=>m.state==='post').slice(0,6));
-    if(!list.length)return`Ainda não há placares carregados via ESPN neste momento. <div class="adv-actions" style="margin-top:6px"><button type="button" data-t="Ao Vivo">📡 Abrir Ao Vivo</button></div>`;
+    const list=hit.length?hit:(wantLiveOnly?liveScores.filter(m=>m.state==='in').slice(0,6):liveScores.filter(m=>m.state==='post').slice(0,6));
+    if(wantLiveOnly&&!hit.length&&!list.length)return`Não há nenhum jogo a decorrer neste momento. <div class="adv-actions" style="margin-top:6px"><button type="button" data-t="Ao Vivo">📡 Abrir Ao Vivo</button><button type="button" data-t="Resultados">🏁 Ver Resultados Passados</button></div>`;
+    if(!list.length)return`Ainda não há placares carregados via ESPN neste momento. <div class="adv-actions" style="margin-top:6px"><button type="button" data-t="Resultados">🏁 Abrir Resultados</button></div>`;
     const isDirect=list.some(m=>m.state==='in');
-    return`<b>📡 ${hit.length?'Resultado(s) encontrado(s)':(isDirect?'Jogos em direto agora':'Últimos resultados terminados')}:</b>`+
-      list.map(m=>`<div class="adv-box"><div style="display:flex;justify-content:space-between;gap:6px"><b>${ICO[m.sport]} ${clean(m.home)} ${m.homeScore||'—'} - ${m.awayScore||'—'} ${clean(m.away)}</b><span class="m">${clean(m.statusText)}</span></div><div class="m">${clean(m.league)}${m.lsH.length?` · ${m.lsH.map((vh,i)=>`${vh}-${m.lsA[i]}`).join(', ')}`:''}</div></div>`).join('')+
-      `<div class="adv-actions" style="margin-top:6px"><button type="button" data-t="Ao Vivo">📡 Abrir separador Ao Vivo</button></div>`;
+    return`<b>${isDirect?'📡 Jogos em direto agora':'🏁 Últimos resultados terminados'}:</b>`+
+      list.map(m=>{
+        const wo=(finishedOddsCache[m.id]?.winners||[]).slice(0,2).map(w=>`${w.label} @${w.odd.toFixed(2)}`).join(' · ');
+        return`<div class="adv-box"><div style="display:flex;justify-content:space-between;gap:6px"><b>${ICO[m.sport]} ${clean(m.home)} ${m.homeScore||'—'} - ${m.awayScore||'—'} ${clean(m.away)}</b><span class="m">${clean(m.statusText)}</span></div><div class="m">${clean(m.league)}${wo?` · 🏆 <b>${clean(wo)}</b>`:''}</div></div>`;
+      }).join('')+
+      `<div class="adv-actions" style="margin-top:6px"><button type="button" data-t="${isDirect?'Ao Vivo':'Resultados'}">${isDirect?'📡 Abrir Ao Vivo':'🏁 Ver Resultados & Odds'}</button></div>`;
   }
 
   // 7) Jogos de hoje / amanhã / agenda
@@ -2768,8 +3049,10 @@ Promise.all([
   fetch('./sim.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
   fetch('./agents.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
   fetch('./context.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
-]).then(([d,s,ag,ctx])=>{
+  fetch('./shadow.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
+]).then(([d,s,ag,ctx,sh])=>{
   let chg=false;
+  if(Array.isArray(sh))shadowOdds=sh;
   if(ctx&&ctx.matches){matchContext=ctx.matches;chg=true}
   if(ag&&Array.isArray(ag.agents)&&ag.agents.length){agentsState=ag;chg=true}
   if(s&&typeof s==='object'){serverSim={...serverSim,...s,model:{...emptyModel(),...(s.model||{})}};chg=true}
