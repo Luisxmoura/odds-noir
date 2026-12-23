@@ -47,6 +47,7 @@ jobs:
       - name: Resultados, odds e agente
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          FORCE_ALL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'full' }}
         run: node scripts/fetch_odds.mjs ${{ steps.mode.outputs.flag }}
 
       - name: Commit, push e reconstruir GitHub Pages

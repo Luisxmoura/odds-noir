@@ -212,75 +212,239 @@ function formScoreOf(formStr) {
 
 const ptForm = (f) => String(f || '').replaceAll('W', 'V').replaceAll('D', 'E').replaceAll('L', 'D');
 
+function parseWinRate(rec) {
+  if (!rec || typeof rec !== 'string') return null;
+  const parts = rec.split('-').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x));
+  if (parts.length < 2) return null;
+  const tot = parts.reduce((a, b) => a + b, 0);
+  if (tot < 2) return null;
+  const w = parts[0];
+  const d = parts.length === 3 ? parts[1] : 0;
+  return (w + 0.4 * d) / tot;
+}
+
 /**
- * Ajusta probabilidade e EV de uma seleção com base nos últimos 5 resultados,
- * média de golos/pontos e lesões da ESPN / EuroLeague.
+ * Avalia os 6 pilares fundamentais (Forma, Ataque/Eficiência, Defesa,
+ * Fator Casa/Fora, Classificação e Impacto Real do Boletim Médico) e
+ * calcula o ajuste de probabilidade/EV + Score Fundamental (0–100).
  */
 export function computeContextAdjustment(candidate, ctx) {
   if (!ctx) {
-    return { pAdj: candidate.pModel, evAdj: candidate.ev, delta: 0, formNote: null, backedForm: null };
+    return {
+      pAdj: candidate.pModel,
+      evAdj: candidate.ev,
+      delta: 0,
+      fundScore: 50,
+      formNote: null,
+      backedForm: null,
+      backedInjScore: 0,
+      scouting: null,
+    };
   }
-  const hfStr = extractFormStr(ctx.home);
-  const afStr = extractFormStr(ctx.away);
+  const h = ctx.home || {};
+  const a = ctx.away || {};
+  const hs = h.stats || {};
+  const as = a.stats || {};
+  const sp = candidate.sport;
+  const side = candidate.side;
+  const dir = side === 'home' ? 1 : side === 'away' ? -1 : 0;
+  const reasons = [];
+
+  // 1) Forma recente (últimos 5 jogos)
+  const hfStr = extractFormStr(h);
+  const afStr = extractFormStr(a);
   const fh = formScoreOf(hfStr);
   const fa = formScoreOf(afStr);
-  let delta = 0;
+  let formDelta = 0;
   let backedForm = null;
-
-  if (fh != null && fa != null) {
-    const diff = fh - fa;
-    if (candidate.side === 'home') {
-      delta += clamp(diff * 0.04, -0.032, 0.032);
-      backedForm = fh;
-    } else if (candidate.side === 'away') {
-      delta += clamp(-diff * 0.04, -0.032, 0.032);
-      backedForm = fa;
+  if (fh != null && fa != null && dir) {
+    formDelta = clamp((fh - fa) * dir * 0.04, -0.032, 0.032);
+    backedForm = dir === 1 ? fh : fa;
+    if (Math.abs(formDelta) >= 0.008) {
+      reasons.push(`Forma U5: ${ptForm(hfStr)} vs ${ptForm(afStr)}`);
     }
   }
 
-  const hF = Number(ctx.home?.avgF);
-  const hA = Number(ctx.home?.avgA);
-  const aF = Number(ctx.away?.avgF);
-  const aA = Number(ctx.away?.avgA);
-  const hasAvgs = Number.isFinite(hF) && Number.isFinite(hA) && Number.isFinite(aF) && Number.isFinite(aA);
-  if (hasAvgs) {
+  // 2) Ataque & Eficiência (remates à baliza, posse, FG%, 3P%)
+  let offDelta = 0;
+  if (sp === 'F') {
+    const hSot = Number(hs.sotF), aSot = Number(as.sotF);
+    const hSh = Number(hs.shotsF), aSh = Number(as.shotsF);
+    const hPoss = Number(hs.poss), aPoss = Number(as.poss);
+    const hF = Number(h.avgF), aF = Number(a.avgF);
+    const hA = Number(h.avgA), aA = Number(a.avgA);
     if (candidate.market === 'totals' && candidate.line != null) {
-      const estTot = (hF + hA + aF + aA) / 2;
-      const denom = candidate.sport === 'B' ? 28 : 3.2;
-      const dir = candidate.side === 'over' ? 1 : -1;
-      delta += clamp(((estTot - Number(candidate.line)) / denom) * dir * 0.032, -0.032, 0.032);
-    } else if (candidate.side === 'home' || candidate.side === 'away') {
-      const netDiff = (hF - hA) - (aF - aA);
-      const denom = candidate.sport === 'B' ? 22 : 4;
-      const dir = candidate.side === 'home' ? 1 : -1;
-      delta += clamp((netDiff / denom) * dir * 0.022, -0.022, 0.022);
+      let totSig = 0;
+      if (Number.isFinite(hF) && Number.isFinite(hA) && Number.isFinite(aF) && Number.isFinite(aA)) {
+        const est = (hF + hA + aF + aA) / 2;
+        totSig += clamp((est - Number(candidate.line)) / 2.8, -1, 1) * 0.025;
+      }
+      if (Number.isFinite(hSot) && Number.isFinite(aSot)) {
+        const sotSum = hSot + aSot;
+        totSig += clamp((sotSum - 8.5) / 5.5, -1, 1) * 0.020;
+        reasons.push(`Remates à baliza/j: ${(sotSum).toFixed(1)} (${hSot} + ${aSot})`);
+      }
+      offDelta = clamp(totSig * (side === 'over' ? 1 : -1), -0.035, 0.035);
+    } else if (dir) {
+      let s = 0;
+      if (Number.isFinite(hSot) && Number.isFinite(aSot)) {
+        s += clamp((hSot - aSot) / 5.0, -1, 1) * 0.022;
+        reasons.push(`Remates à baliza: ${hSot} vs ${aSot}/j`);
+      } else if (Number.isFinite(hSh) && Number.isFinite(aSh)) {
+        s += clamp((hSh - aSh) / 10.0, -1, 1) * 0.015;
+      }
+      if (Number.isFinite(hPoss) && Number.isFinite(aPoss)) {
+        s += clamp((hPoss - aPoss) / 28, -1, 1) * 0.010;
+      }
+      if (Number.isFinite(hF) && Number.isFinite(aF)) {
+        s += clamp((hF - aF) / 2.8, -1, 1) * 0.014;
+      }
+      offDelta = clamp(s * dir, -0.035, 0.035);
+    }
+  } else if (sp === 'B') {
+    const hFg = Number(hs.fgPct), aFg = Number(as.fgPct);
+    const h3p = Number(hs.fg3Pct), a3p = Number(as.fg3Pct);
+    const hPpg = Number(hs.ppg ?? h.avgF), aPpg = Number(as.ppg ?? a.avgF);
+    const hOpp = Number(hs.oppg ?? h.avgA), aOpp = Number(as.oppg ?? a.avgA);
+    if (candidate.market === 'totals' && candidate.line != null) {
+      let totSig = 0;
+      if (Number.isFinite(hPpg) && Number.isFinite(hOpp) && Number.isFinite(aPpg) && Number.isFinite(aOpp)) {
+        const est = (hPpg + hOpp + aPpg + aOpp) / 2;
+        totSig += clamp((est - Number(candidate.line)) / 24, -1, 1) * 0.026;
+      }
+      if (Number.isFinite(h3p) && Number.isFinite(a3p)) {
+        const avg3 = (h3p + a3p) / 2;
+        totSig += clamp((avg3 - 35.5) / 6, -1, 1) * 0.014;
+        reasons.push(`Triplos 3P%: ${h3p}% vs ${a3p}%`);
+      }
+      offDelta = clamp(totSig * (side === 'over' ? 1 : -1), -0.035, 0.035);
+    } else if (dir) {
+      let s = 0;
+      if (Number.isFinite(hFg) && Number.isFinite(aFg)) {
+        s += clamp((hFg - aFg) / 9, -1, 1) * 0.018;
+      }
+      if (Number.isFinite(h3p) && Number.isFinite(a3p)) {
+        s += clamp((h3p - a3p) / 8, -1, 1) * 0.016;
+        reasons.push(`FG%/3P%: ${Number.isFinite(hFg) ? hFg + '%/' : ''}${h3p}% vs ${Number.isFinite(aFg) ? aFg + '%/' : ''}${a3p}%`);
+      }
+      if (Number.isFinite(hPpg) && Number.isFinite(aPpg)) {
+        s += clamp((hPpg - aPpg) / 22, -1, 1) * 0.012;
+      }
+      if (Number.isFinite(Number(hs.ast)) && Number.isFinite(Number(as.ast)) && Number.isFinite(Number(hs.tov)) && Number.isFinite(Number(as.tov))) {
+        s += clamp(((Number(hs.ast) - Number(hs.tov)) - (Number(as.ast) - Number(as.tov))) / 12, -1, 1) * 0.008;
+      }
+      offDelta = clamp(s * dir, -0.035, 0.035);
     }
   }
 
-  const hOut = (ctx.home?.injuries || []).filter((x) => /out/i.test(x?.status || '')).length;
-  const aOut = (ctx.away?.injuries || []).filter((x) => /out/i.test(x?.status || '')).length;
-  if (hOut + aOut > 0) {
-    const netOut = aOut - hOut;
-    if (candidate.side === 'home') delta += clamp(netOut * 0.012, -0.035, 0.035);
-    else if (candidate.side === 'away') delta += clamp(-netOut * 0.012, -0.035, 0.035);
+  // 3) Defesa (golos/pontos sofridos, remates concedidos, clean sheets, ressaltos/roubos)
+  let defDelta = 0;
+  if (dir) {
+    if (sp === 'F') {
+      let s = 0;
+      const hA = Number(h.avgA), aA = Number(a.avgA);
+      const hSotA = Number(hs.sotA), aSotA = Number(as.sotA);
+      const hCs = Number(hs.csRate), aCs = Number(as.csRate);
+      if (Number.isFinite(hA) && Number.isFinite(aA)) s += clamp((aA - hA) / 2.6, -1, 1) * 0.018;
+      if (Number.isFinite(hSotA) && Number.isFinite(aSotA)) s += clamp((aSotA - hSotA) / 5.0, -1, 1) * 0.014;
+      if (Number.isFinite(hCs) && Number.isFinite(aCs)) s += clamp((hCs - aCs) / 80, -1, 1) * 0.010;
+      defDelta = clamp(s * dir, -0.035, 0.035);
+      if (Math.abs(defDelta) >= 0.008 && Number.isFinite(hA) && Number.isFinite(aA)) {
+        reasons.push(`Defesa (golos sofr./j): ${hA} vs ${aA}`);
+      }
+    } else if (sp === 'B') {
+      let s = 0;
+      const hOpp = Number(hs.oppg ?? h.avgA), aOpp = Number(as.oppg ?? a.avgA);
+      if (Number.isFinite(hOpp) && Number.isFinite(aOpp)) {
+        s += clamp((aOpp - hOpp) / 22, -1, 1) * 0.022;
+        if (Math.abs(aOpp - hOpp) >= 4) reasons.push(`Defesa (pts sofr./j): ${hOpp} vs ${aOpp}`);
+      }
+      if (Number.isFinite(Number(hs.reb)) && Number.isFinite(Number(as.reb))) {
+        s += clamp((Number(hs.reb) - Number(as.reb)) / 10, -1, 1) * 0.010;
+      }
+      if (Number.isFinite(Number(hs.stl)) && Number.isFinite(Number(as.stl))) {
+        s += clamp(((Number(hs.stl) + (Number(hs.blk) || 0)) - (Number(as.stl) + (Number(as.blk) || 0))) / 5, -1, 1) * 0.008;
+      }
+      defDelta = clamp(s * dir, -0.035, 0.035);
+    }
   }
 
-  delta = clamp(delta, -0.06, 0.06);
+  // 4) Fator Casa / Fora & Classificação
+  let homeDelta = 0;
+  if (dir) {
+    const hWr = parseWinRate(h.splitRec);
+    const aWr = parseWinRate(a.splitRec);
+    if (hWr != null && aWr != null) {
+      homeDelta += clamp((hWr - aWr) * 0.035, -0.020, 0.020) * dir;
+      if (Math.abs(hWr - aWr) >= 0.25) reasons.push(`Fator casa/fora: ${h.splitRec} vs ${a.splitRec}`);
+    }
+    if (h.rank != null && a.rank != null) {
+      homeDelta += clamp((a.rank - h.rank) / 28, -0.012, 0.012) * dir;
+    }
+    homeDelta = clamp(homeDelta, -0.025, 0.025);
+  }
+
+  // 5) Boletim Médico & Impacto Real de Lesões (Estrela vs Rotação vs Suplente)
+  const hInj = Number(h.injuryImpact?.score) || (h.injuries || []).filter((x) => /out|suspended/i.test(x?.status || '')).length * 0.8;
+  const aInj = Number(a.injuryImpact?.score) || (a.injuries || []).filter((x) => /out|suspended/i.test(x?.status || '')).length * 0.8;
+  let injDelta = 0;
+  let backedInjScore = 0;
+  if (dir) {
+    injDelta = clamp((aInj - hInj) * 0.013 * dir, -0.050, 0.050);
+    backedInjScore = dir === 1 ? hInj : aInj;
+    if (hInj + aInj >= 1.2) {
+      reasons.push(`Médico: casa ${hInj.toFixed(1)} vs fora ${aInj.toFixed(1)} imp.`);
+    }
+  } else if (candidate.market === 'totals' && (hInj + aInj >= 3.5)) {
+    injDelta = side === 'under' ? 0.015 : -0.015;
+    reasons.push(`Baixas relevantes travam ritmo ofensivo`);
+  }
+
+  const delta = clamp(formDelta + offDelta + defDelta + homeDelta + injDelta, -0.10, 0.10);
   const pAdj = +clamp(Number(candidate.pModel) + delta, 0.04, 0.96).toFixed(4);
   const evAdj = +(pAdj * Number(candidate.odd) - 1).toFixed(4);
+  const fundScore = Math.round(clamp(50 + delta * 420, 10, 95));
 
-  const avgTxtH = hasAvgs ? ` (${hF}-${hA})` : '';
-  const avgTxtA = hasAvgs ? ` (${aF}-${aA})` : '';
-  const formNote = (hfStr || afStr)
-    ? `Casa ${ptForm(hfStr) || '—'}${avgTxtH} vs Fora ${ptForm(afStr) || '—'}${avgTxtA} · ajuste ${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)}%`
-    : null;
+  const avgTxtH = h.avgF != null && h.avgA != null ? ` (${h.avgF}-${h.avgA})` : '';
+  const avgTxtA = a.avgF != null && a.avgA != null ? ` (${a.avgF}-${a.avgA})` : '';
+  const injurySummary = dir === 1
+    ? (h.injuryImpact?.summary || null)
+    : dir === -1
+      ? (a.injuryImpact?.summary || null)
+      : null;
+  const formNote = reasons.length
+    ? `${reasons.slice(0, 3).join(' · ')} · Fund. ${fundScore}/100 (${delta >= 0 ? '+' : ''}${(delta * 100).toFixed(1)}%)`
+    : (hfStr || afStr)
+      ? `Casa ${ptForm(hfStr) || '—'}${avgTxtH} vs Fora ${ptForm(afStr) || '—'}${avgTxtA} · Fund. ${fundScore}/100`
+      : null;
 
-  return { pAdj, evAdj, delta: +delta.toFixed(4), formNote, backedForm };
+  return {
+    pAdj,
+    evAdj,
+    delta: +delta.toFixed(4),
+    fundScore,
+    formNote,
+    backedForm,
+    backedInjScore: +backedInjScore.toFixed(2),
+    scouting: {
+      fundScore,
+      delta: +delta.toFixed(4),
+      reasons: reasons.slice(0, 4),
+      injurySummary,
+      pillars: {
+        form: +formDelta.toFixed(4),
+        off: +offDelta.toFixed(4),
+        def: +defDelta.toFixed(4),
+        home: +homeDelta.toFixed(4),
+        inj: +injDelta.toFixed(4),
+      },
+    },
+  };
 }
 
 /**
  * Seleciona apostas (simples ou combinadas) para um único agente,
- * tendo em conta os últimos 5 resultados, médias e lesões das equipas.
+ * avaliando os 6 pilares fundamentais (não apenas as odds!).
  */
 export function selectAgentPicks(agent, candidates, existingPendingEvents = new Set(), now = Date.now(), contextMatches = {}) {
   const s = agent.strategy;
@@ -288,14 +452,19 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
   const max96 = now + 96 * 36e5;
 
   const enriched = candidates.map((c) => {
-    const adj = computeContextAdjustment(c, contextMatches?.[c.eventId]);
+    const ctx = contextMatches?.[c.eventId];
+    const adj = computeContextAdjustment(c, ctx);
     return {
       ...c,
       pModel: adj.pAdj,
       ev: adj.evAdj,
       ctxDelta: adj.delta,
+      fundScore: adj.fundScore,
+      scouting: adj.scouting,
       formNote: adj.formNote,
       _backedForm: adj.backedForm,
+      _backedInjScore: adj.backedInjScore,
+      _hasCtx: Boolean(ctx),
     };
   });
 
@@ -308,13 +477,25 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
     if (c.pModel < s.minProb) return false;
     if (c.ev < s.minEdge) return false;
     if (existingPendingEvents.has(c.eventId)) return false;
-    // O Conservador evita apoiar equipas em má série nos últimos 5 jogos
-    if (agent.id === 'conservador' && c._backedForm != null && c._backedForm < 0.25) return false;
+    if (c._hasCtx) {
+      if (agent.id === 'conservador') {
+        if (c.fundScore < 52) return false;
+        if (c._backedForm != null && c._backedForm < 0.25) return false;
+        if (c._backedInjScore >= 3.2) return false;
+      } else if (agent.id === 'futebol' || agent.id === 'basket') {
+        if (c.fundScore < 48) return false;
+        if (c._backedInjScore >= 4.2) return false;
+      } else if (agent.id === 'combinadas') {
+        if (c.fundScore < 50) return false;
+        if (c._backedInjScore >= 3.5) return false;
+      } else if (agent.id === 'valor') {
+        if (c.fundScore < 42) return false;
+      }
+    }
     return true;
   };
 
   let pool = enriched.filter((c) => baseFilter(c, max72));
-  // Para o Especialista Futebol, alarga janela para 96h se não houver jogos nas próximas 72h.
   if (pool.length === 0 && s.sports.includes('F') && s.sports.length === 1) {
     pool = enriched.filter((c) => baseFilter(c, max96));
   }
@@ -322,15 +503,19 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
   const ranked = pool
     .map((c) => {
       const w = segWeight(agent, c);
-      let score = (c.ev * 1.4 + c.pModel * 0.12) * w;
-      if (agent.id === 'conservador') score = (c.pModel * 0.8 + c.ev * 0.6) * w;
-      if (agent.id === 'valor') score = (c.ev * 2.2 + c.pModel * 0.05) * w;
+      const fundBonus = (c.fundScore - 50) / 500;
+      let score = (c.ev * 1.1 + fundBonus * 1.5 + c.pModel * 0.14) * w;
+      if (agent.id === 'conservador') score = (c.pModel * 0.65 + c.ev * 0.45 + fundBonus * 1.4) * w;
+      if (agent.id === 'valor') score = (c.ev * 1.7 + fundBonus * 1.1 + c.pModel * 0.08) * w;
+      if (agent.id === 'futebol' || agent.id === 'basket') score = (c.ev * 1.0 + fundBonus * 1.8 + c.pModel * 0.18) * w;
+      if (agent.id === 'combinadas') score = (c.pModel * 0.55 + c.ev * 0.6 + fundBonus * 1.3) * w;
       return { ...c, _w: w, _score: score };
     })
     .filter((c) => c._w >= 0.35)
     .sort((a, b) => b._score - a._score);
 
   const bank = Math.max(20, Number(agent.bankCurrent) || 100);
+  const strip = ({ _w, _score, _backedForm, _backedInjScore, _hasCtx, ...rest }) => rest;
 
   if (s.mode === 'combos') {
     const uniqueLegs = [];
@@ -342,7 +527,6 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
       if (uniqueLegs.length >= 6) break;
     }
     const tickets = [];
-    // Dupla conservadora com as 2 melhores seleções de jogos diferentes
     if (uniqueLegs.length >= 2 && s.picksPerDay >= 1) {
       const legs = uniqueLegs.slice(0, 2);
       const stake = +Math.max(0.5, Math.round(bank * s.stakePct * 2) / 2).toFixed(2);
@@ -357,10 +541,9 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
         status: 'PENDING',
         settledAt: null,
         pnl: 0,
-        legs: legs.map(({ _w, _score, _backedForm, ...l }) => ({ ...l, status: 'PENDING', score: null })),
+        legs: legs.map((l) => ({ ...strip(l), status: 'PENDING', score: null })),
       });
     }
-    // Tripla variada se houver pelo menos 5 jogos diferentes
     if (uniqueLegs.length >= 5 && s.picksPerDay >= 2) {
       const legs = [uniqueLegs[2], uniqueLegs[3], uniqueLegs[4]];
       const stake = +Math.max(0.5, Math.round(bank * s.stakePct * 0.7 * 2) / 2).toFixed(2);
@@ -375,7 +558,7 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
         status: 'PENDING',
         settledAt: null,
         pnl: 0,
-        legs: legs.map(({ _w, _score, _backedForm, ...l }) => ({ ...l, status: 'PENDING', score: null })),
+        legs: legs.map((l) => ({ ...strip(l), status: 'PENDING', score: null })),
       });
     }
     return { picks: [], tickets };
@@ -388,11 +571,10 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
     if (usedEvents.has(c.eventId)) continue;
     usedEvents.add(c.eventId);
     const stake = +Math.max(0.5, Math.round(bank * s.stakePct * clamp(c._w, 0.5, 1.5) * 2) / 2).toFixed(2);
-    const { _w, _score, _backedForm, ...clean } = c;
     picks.push({
       id: `sim_${agent.id}_${now}_${Math.random().toString(36).slice(2, 6)}`,
       agentId: agent.id,
-      ...clean,
+      ...strip(c),
       stake,
       createdAt: now,
       status: 'PENDING',

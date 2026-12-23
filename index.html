@@ -504,6 +504,18 @@ html[data-theme="light"] .agent-spotlight{
 .sport-tab.sp-B.on{background:linear-gradient(135deg,#ea580c,#f97316);color:#fff;box-shadow:0 4px 14px rgba(249,115,22,.28)}
 .sport-tab.sp-T.on{background:linear-gradient(135deg,#0284c7,#38bdf8);color:#fff;box-shadow:0 4px 14px rgba(56,189,248,.28)}
 .sport-tab.on .st-cnt{background:rgba(255,255,255,.22);color:#fff}
+.stat-mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:7px 0;padding:6px;border-radius:8px;background:var(--card);border:1px solid var(--line)}
+.stat-mini{display:flex;justify-content:space-between;align-items:center;font-size:11px;padding:1px 3px;color:var(--mut);gap:4px}
+.stat-mini b{color:var(--ink);font-variant-numeric:tabular-nums}
+.starters-box{margin-top:6px;padding:5px 7px;border-radius:7px;background:rgba(148,163,184,.08);font-size:11px;color:var(--ink2);line-height:1.4}
+.inj-impact{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;margin-left:4px}
+.inj-impact.alto{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
+.inj-impact.medio{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-bd)}
+.inj-impact.baixo,.inj-impact.nenhum{background:var(--g-bg);color:var(--g);border:1px solid var(--g-bd)}
+.inj-role{font-size:10px;color:var(--mut);display:block;margin-top:1px}
+.fund-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid var(--line);background:var(--bg2);color:var(--ink2)}
+.fund-pill.high{background:var(--g-bg);color:var(--g);border-color:var(--g-bd)}
+.fund-pill.low{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
 
 @media (max-width:600px){
   .wrap{padding:0 12px}
@@ -879,6 +891,14 @@ function pickDailyBetForAgent(ag, existingItems = []) {
     }
   }
   const scoreLeg = l => scorePickForAgent(ag, l);
+  const meetsFund = (c) => {
+    if (!c.ctx) return true;
+    if (ag.id === 'conservador') return c.fundScore >= 52 && (c.backedForm == null || c.backedForm >= 0.25) && c.backedInjScore < 3.2;
+    if (ag.id === 'futebol' || ag.id === 'basket') return c.fundScore >= 48 && c.backedInjScore < 4.2;
+    if (ag.id === 'combinadas') return c.fundScore >= 50 && c.backedInjScore < 3.5;
+    if (ag.id === 'valor') return c.fundScore >= 42;
+    return true;
+  };
   let pool = LEGS.filter(l => {
     const sp = EV[l.e][0];
     if (!sports.includes(sp)) return false;
@@ -888,14 +908,14 @@ function pickDailyBetForAgent(ag, existingItems = []) {
     const c = evalLegContext(l);
     if (c.pAdj < (s.minProb ?? 0.35)) return false;
     if (c.evAdj < (s.minEdge ?? -0.01)) return false;
-    if (ag.id === 'conservador' && c.backedForm != null && c.backedForm < 0.25) return false;
+    if (!meetsFund(c)) return false;
     return true;
   });
   if (!pool.length) {
     pool = LEGS.filter(l => {
       if (!sports.includes(EV[l.e][0]) || IN_PLAY_EVS.has(l.e) || pendingEvs.has(l.e)) return false;
       const c = evalLegContext(l);
-      if (ag.id === 'conservador' && c.backedForm != null && c.backedForm < 0.25) return false;
+      if (!meetsFund(c)) return false;
       return c.pAdj >= Math.max(0.32, (s.minProb ?? 0.4) - 0.1) && c.evAdj >= (s.minEdge ?? 0) - 0.045;
     });
   }
@@ -975,6 +995,8 @@ function pickDailyBetForAgent(ag, existingItems = []) {
     pModel: +lc.pAdj.toFixed(4),
     ev: +lc.evAdj.toFixed(4),
     ctxDelta: +lc.adj.toFixed(4),
+    fundScore: lc.fundScore,
+    scouting: lc.scouting,
     formNote: lc.formNote,
     conf: l.conf,
     stake,
@@ -1227,23 +1249,34 @@ function buildSpotlightQuote(ag, item, isPreview) {
   const verb = isPreview ? 'Para hoje escolho' : 'A minha aposta do dia é';
   if (Array.isArray(item.legs)) {
     const legDesc = item.legs.map(l => `${l.label} (${l.home} - ${l.away} @${(+l.odd).toFixed(2)})`).join(' + ');
-    return `"${verb} a dupla <b>${clean(legDesc)}</b> com odd combinada <b>@${(+item.odd).toFixed(2)}</b> (prob. conjunta ${pc(item.pModel || 0)}). Evitei jogos correlacionados e dimensionei a stake em <b>${(+item.stake).toFixed(2)}€</b> (${((s.stakePct || 0.01) * 100).toFixed(2)}% da banca)."`;
+    return `"${verb} a dupla <b>${clean(legDesc)}</b> com odd combinada <b>@${(+item.odd).toFixed(2)}</b> (prob. conjunta ${pc(item.pModel || 0)}). Avaliei remates/eficiência, defesa, fator casa e boletim médico em cada jogo sem correlação. Stake: <b>${(+item.stake).toFixed(2)}€</b> (${((s.stakePct || 0.01) * 100).toFixed(2)}% da banca)."`;
   }
   const liveL = findMatchingLiveLeg(item);
-  const a = liveL ? analyzeLegFactors(liveL) : null;
-  const pUse = a ? a.pAdj : (item.pModel || 0.5);
-  const evUse = a ? a.evAdj : (item.ev ?? (pUse * item.odd - 1));
+  const lc = liveL ? evalLegContext(liveL) : null;
+  const pUse = lc ? lc.pAdj : (item.pModel || 0.5);
+  const evUse = lc ? lc.evAdj : (item.ev ?? (pUse * item.odd - 1));
+  const fScore = item.fundScore ?? lc?.fundScore ?? null;
+  const reasons = (item.scouting?.reasons?.length ? item.scouting.reasons : lc?.reasons) || [];
   const ctx = matchContext[item.eventId || liveL?.e];
-  const ctxNotes = [];
-  const hf = teamFormStr(ctx?.home), af = teamFormStr(ctx?.away);
-  if (hf && af) ctxNotes.push(`últimos 5 resultados (${ptForm(hf)} vs ${ptForm(af)}${ctx?.home?.avgF != null ? `, média ${ctx.home.avgF}-${ctx.home.avgA} vs ${ctx.away.avgF}-${ctx.away.avgA}` : ''})`);
-  const hi = (ctx?.home?.injuries || []).length, ai = (ctx?.away?.injuries || []).length;
-  if (hi + ai > 0) ctxNotes.push(`boletim médico com ${hi} baixa(s) em casa e ${ai} fora`);
-  const fNote = item.formNote ? ` [${item.formNote}]` : '';
+  const bullets = [];
+  if (reasons.length) bullets.push(reasons.slice(0, 3).join(' · '));
+  else if (ctx) {
+    const hf = teamFormStr(ctx.home), af = teamFormStr(ctx.away);
+    if (hf && af) bullets.push(`Forma U5 ${ptForm(hf)} vs ${ptForm(af)}`);
+  }
+  const hImp = ctx?.home?.injuryImpact?.summary, aImp = ctx?.away?.injuryImpact?.summary;
+  if (hImp && !/Sem baixas/i.test(hImp)) bullets.push(`Casa: ${hImp}`);
+  if (aImp && !/Sem baixas/i.test(aImp)) bullets.push(`Fora: ${aImp}`);
+  const stLine = item.side === 'home' && ctx?.home?.starters?.length
+    ? ` Último onze/cinco base verificado (${ctx.home.starters.slice(0, 4).join(', ')}...).`
+    : item.side === 'away' && ctx?.away?.starters?.length
+      ? ` Último onze/cinco base verificado (${ctx.away.starters.slice(0, 4).join(', ')}...).`
+      : '';
   const sk = agSegKey(item), w = s.weights?.[sk];
-  const wNote = w && Math.abs(w - 1) > 0.005 ? ` Aprendizagem ativa neste segmento: peso <b>${(+w).toFixed(2)}</b> ${w > 1 ? '↑' : '↓'}.` : '';
-  const extraCtx = ctxNotes.length ? ` Tive em conta os ${ctxNotes.join(' e ')}.${fNote}` : '';
-  return `"${verb} <b>${clean(item.label)}</b> no jogo <b>${clean(item.home)} - ${clean(item.away)}</b> a <b>@${(+item.odd).toFixed(2)}</b> (${clean(item.refSource || 'referência de mercado')}). A minha probabilidade ajustada é <b>${pc(pUse)}</b> (EV <b>${sgn(evUse)}</b>), encaixando nos meus limites de risco. Stake sugerida: <b>${(+item.stake).toFixed(2)}€</b>.${extraCtx}${wNote}"`;
+  const wNote = w && Math.abs(w - 1) > 0.005 ? ` Aprendizagem ativa: peso <b>${(+w).toFixed(2)}</b> ${w > 1 ? '↑' : '↓'}.` : '';
+  const fundTxt = fScore != null ? ` Fundamento <b>${fScore}/100</b>.` : '';
+  const whyTxt = bullets.length ? ` Baseei a decisão nos dados reais (não só na odd): ${clean(bullets.join(' | '))}.${clean(stLine)}` : '';
+  return `"${verb} <b>${clean(item.label)}</b> no jogo <b>${clean(item.home)} - ${clean(item.away)}</b> a <b>@${(+item.odd).toFixed(2)}</b>. Prob. ajustada <b>${pc(pUse)}</b> (EV <b>${sgn(evUse)}</b>).${fundTxt} Stake: <b>${(+item.stake).toFixed(2)}€</b>.${whyTxt}${wNote}"`;
 }
 
 function teamFormStr(t){
@@ -1261,50 +1294,132 @@ function formScoreFromTeam(t){
   if(!arr.length)return null;
   return arr.reduce((s,c)=>s+(c==='W'?1:c==='D'?0.45:0),0)/arr.length;
 }
+function parseWinRateClient(rec){
+  if(!rec||typeof rec!=='string')return null;
+  const pts=rec.split('-').map(x=>Number(x.trim())).filter(x=>Number.isFinite(x));
+  if(pts.length<2)return null;
+  const tot=pts.reduce((a,b)=>a+b,0);
+  if(tot<2)return null;
+  return (pts[0]+(pts.length===3?0.4*pts[1]:0))/tot;
+}
 function evalLegContext(l){
   const ctx=matchContext[l.e], sp=EV[l.e][0];
-  let fAdj=0, mAdj=0, iAdj=0, backedForm=null;
-  const hfStr=teamFormStr(ctx?.home), afStr=teamFormStr(ctx?.away);
-  const fh=formScoreFromTeam(ctx?.home), fa=formScoreFromTeam(ctx?.away);
-  if(fh!=null && fa!=null){
-    const diff=fh-fa;
-    if(l.side==='home'||l.side==='dc1x'){fAdj=clamp(diff*0.04,-0.032,0.032);backedForm=fh}
-    else if(l.side==='away'||l.side==='dcx2'){fAdj=clamp(-diff*0.04,-0.032,0.032);backedForm=fa}
+  const h=ctx?.home||{}, a=ctx?.away||{}, hs=h.stats||{}, as=a.stats||{};
+  const dir=(l.side==='home'||l.side==='dc1x')?1:(l.side==='away'||l.side==='dcx2')?-1:0;
+  const reasons=[];
+
+  // 1) Forma recente
+  let fAdj=0, backedForm=null;
+  const hfStr=teamFormStr(h), afStr=teamFormStr(a);
+  const fh=formScoreFromTeam(h), fa=formScoreFromTeam(a);
+  if(fh!=null && fa!=null && dir){
+    fAdj=clamp((fh-fa)*dir*0.04,-0.032,0.032);
+    backedForm=dir===1?fh:fa;
+    if(Math.abs(fAdj)>=0.008)reasons.push(`Forma U5: ${ptForm(hfStr)} vs ${ptForm(afStr)}`);
   }
-  const hF=Number(ctx?.home?.avgF), hA=Number(ctx?.home?.avgA);
-  const aF=Number(ctx?.away?.avgF), aA=Number(ctx?.away?.avgA);
+
+  // 2) Ataque & Eficiência (remates à baliza, posse, FG%, 3P%)
+  const hF=Number(h.avgF), hA=Number(h.avgA), aF=Number(a.avgF), aA=Number(a.avgA);
   const hasAvgs=Number.isFinite(hF)&&Number.isFinite(hA)&&Number.isFinite(aF)&&Number.isFinite(aA);
-  if(hasAvgs){
+  let offAdj=0;
+  if(sp==='F'){
+    const hSot=Number(hs.sotF), aSot=Number(as.sotF);
+    const hSh=Number(hs.shotsF), aSh=Number(as.shotsF);
+    const hPoss=Number(hs.poss), aPoss=Number(as.poss);
     if((l.g==='totals'||l.g==='goals_m')&&l.line!=null){
-      const est=(hF+hA+aF+aA)/2, denom=sp==='B'?28:3.2;
-      mAdj=clamp(((est-Number(l.line))/denom)*(l.side==='over'?1:-1)*0.032,-0.032,0.032);
-    }else if(l.side==='home'||l.side==='dc1x'||l.side==='away'||l.side==='dcx2'){
-      const netDiff=(hF-hA)-(aF-aA), denom=sp==='B'?22:4;
-      const dir=(l.side==='home'||l.side==='dc1x')?1:-1;
-      mAdj=clamp((netDiff/denom)*dir*0.022,-0.022,0.022);
+      let sig=0;
+      if(hasAvgs)sig+=clamp(((hF+hA+aF+aA)/2-Number(l.line))/2.8,-1,1)*0.025;
+      if(Number.isFinite(hSot)&&Number.isFinite(aSot)){sig+=clamp((hSot+aSot-8.5)/5.5,-1,1)*0.020;reasons.push(`Remates baliza/j: ${(hSot+aSot).toFixed(1)}`)}
+      offAdj=clamp(sig*(l.side==='over'?1:-1),-0.035,0.035);
+    }else if(dir){
+      let s=0;
+      if(Number.isFinite(hSot)&&Number.isFinite(aSot)){s+=clamp((hSot-aSot)/5.0,-1,1)*0.022;reasons.push(`Remates baliza: ${hSot} vs ${aSot}/j`)}
+      else if(Number.isFinite(hSh)&&Number.isFinite(aSh))s+=clamp((hSh-aSh)/10.0,-1,1)*0.015;
+      if(Number.isFinite(hPoss)&&Number.isFinite(aPoss))s+=clamp((hPoss-aPoss)/28,-1,1)*0.010;
+      if(hasAvgs)s+=clamp((hF-aF)/2.8,-1,1)*0.014;
+      offAdj=clamp(s*dir,-0.035,0.035);
+    }
+  }else if(sp==='B'){
+    const hFg=Number(hs.fgPct), aFg=Number(as.fgPct), h3p=Number(hs.fg3Pct), a3p=Number(as.fg3Pct);
+    const hPpg=Number(hs.ppg??h.avgF), aPpg=Number(as.ppg??a.avgF);
+    const hOpp=Number(hs.oppg??h.avgA), aOpp=Number(as.oppg??a.avgA);
+    if(l.g==='totals'&&l.line!=null){
+      let sig=0;
+      if(Number.isFinite(hPpg)&&Number.isFinite(hOpp)&&Number.isFinite(aPpg)&&Number.isFinite(aOpp))sig+=clamp(((hPpg+hOpp+aPpg+aOpp)/2-Number(l.line))/24,-1,1)*0.026;
+      if(Number.isFinite(h3p)&&Number.isFinite(a3p)){sig+=clamp(((h3p+a3p)/2-35.5)/6,-1,1)*0.014;reasons.push(`Triplos 3P%: ${h3p}% vs ${a3p}%`)}
+      offAdj=clamp(sig*(l.side==='over'?1:-1),-0.035,0.035);
+    }else if(dir){
+      let s=0;
+      if(Number.isFinite(hFg)&&Number.isFinite(aFg))s+=clamp((hFg-aFg)/9,-1,1)*0.018;
+      if(Number.isFinite(h3p)&&Number.isFinite(a3p)){s+=clamp((h3p-a3p)/8,-1,1)*0.016;reasons.push(`FG%/3P%: ${Number.isFinite(hFg)?hFg+'%/':''}${h3p}% vs ${Number.isFinite(aFg)?aFg+'%/':''}${a3p}%`)}
+      if(Number.isFinite(hPpg)&&Number.isFinite(aPpg))s+=clamp((hPpg-aPpg)/22,-1,1)*0.012;
+      if(Number.isFinite(Number(hs.ast))&&Number.isFinite(Number(as.ast))&&Number.isFinite(Number(hs.tov))&&Number.isFinite(Number(as.tov)))s+=clamp(((Number(hs.ast)-Number(hs.tov))-(Number(as.ast)-Number(as.tov)))/12,-1,1)*0.008;
+      offAdj=clamp(s*dir,-0.035,0.035);
     }
   }
-  const hi=(ctx?.home?.injuries||[]).filter(x=>/out/i.test(x.status)).length;
-  const ai=(ctx?.away?.injuries||[]).filter(x=>/out/i.test(x.status)).length;
-  const hd=(ctx?.home?.injuries||[]).length-hi;
-  const ad=(ctx?.away?.injuries||[]).length-ai;
-  if(hi+ai>0){
-    const netOut=ai-hi;
-    if(l.side==='home'||l.side==='dc1x')iAdj=clamp(netOut*0.012,-0.035,0.035);
-    else if(l.side==='away'||l.side==='dcx2')iAdj=clamp(-netOut*0.012,-0.035,0.035);
+
+  // 3) Defesa
+  let defAdj=0;
+  if(dir){
+    if(sp==='F'){
+      let s=0;
+      const hSotA=Number(hs.sotA), aSotA=Number(as.sotA), hCs=Number(hs.csRate), aCs=Number(as.csRate);
+      if(hasAvgs)s+=clamp((aA-hA)/2.6,-1,1)*0.018;
+      if(Number.isFinite(hSotA)&&Number.isFinite(aSotA))s+=clamp((aSotA-hSotA)/5.0,-1,1)*0.014;
+      if(Number.isFinite(hCs)&&Number.isFinite(aCs))s+=clamp((hCs-aCs)/80,-1,1)*0.010;
+      defAdj=clamp(s*dir,-0.035,0.035);
+      if(Math.abs(defAdj)>=0.008&&hasAvgs)reasons.push(`Defesa (g sofr./j): ${hA} vs ${aA}`);
+    }else if(sp==='B'){
+      let s=0;
+      const hOpp=Number(hs.oppg??h.avgA), aOpp=Number(as.oppg??a.avgA);
+      if(Number.isFinite(hOpp)&&Number.isFinite(aOpp)){s+=clamp((aOpp-hOpp)/22,-1,1)*0.022;if(Math.abs(aOpp-hOpp)>=4)reasons.push(`Defesa (pts sofr.): ${hOpp} vs ${aOpp}`)}
+      if(Number.isFinite(Number(hs.reb))&&Number.isFinite(Number(as.reb)))s+=clamp((Number(hs.reb)-Number(as.reb))/10,-1,1)*0.010;
+      if(Number.isFinite(Number(hs.stl))&&Number.isFinite(Number(as.stl)))s+=clamp(((Number(hs.stl)+(Number(hs.blk)||0))-(Number(as.stl)+(Number(as.blk)||0)))/5,-1,1)*0.008;
+      defAdj=clamp(s*dir,-0.035,0.035);
+    }
   }
-  const adj=clamp(fAdj+mAdj+iAdj,-0.06,0.06);
+
+  // 4) Fator Casa / Fora & Classificação
+  let homeAdj=0;
+  if(dir){
+    const hWr=parseWinRateClient(h.splitRec), aWr=parseWinRateClient(a.splitRec);
+    if(hWr!=null&&aWr!=null){homeAdj+=clamp((hWr-aWr)*0.035,-0.020,0.020)*dir;if(Math.abs(hWr-aWr)>=0.25)reasons.push(`Casa/Fora: ${h.splitRec} vs ${a.splitRec}`)}
+    if(h.rank!=null&&a.rank!=null)homeAdj+=clamp((a.rank-h.rank)/28,-0.012,0.012)*dir;
+    homeAdj=clamp(homeAdj,-0.025,0.025);
+  }
+
+  // 5) Boletim médico & impacto real das lesões (Estrela vs Rotação vs Suplente)
+  const hi=(h.injuries||[]).filter(x=>/out|suspended/i.test(x.status)).length;
+  const ai=(a.injuries||[]).filter(x=>/out|suspended/i.test(x.status)).length;
+  const hd=(h.injuries||[]).length-hi, ad=(a.injuries||[]).length-ai;
+  const hInjScore=Number(h.injuryImpact?.score)||hi*0.8;
+  const aInjScore=Number(a.injuryImpact?.score)||ai*0.8;
+  let iAdj=0, backedInjScore=0;
+  if(dir){
+    iAdj=clamp((aInjScore-hInjScore)*0.013*dir,-0.050,0.050);
+    backedInjScore=dir===1?hInjScore:aInjScore;
+    if(hInjScore+aInjScore>=1.2)reasons.push(`Médico: casa ${hInjScore.toFixed(1)} vs fora ${aInjScore.toFixed(1)} imp.`);
+  }else if(l.g==='totals'&&(hInjScore+aInjScore>=3.5)){
+    iAdj=l.side==='under'?0.015:-0.015;
+    reasons.push(`Baixas críticas reduzem ritmo`);
+  }
+
+  const mAdj=offAdj+defAdj+homeAdj;
+  const adj=clamp(fAdj+offAdj+defAdj+homeAdj+iAdj,-0.10,0.10);
   const pAdj=clamp(l.p+adj,0.04,0.96);
   const evAdj=pAdj*l.o-1;
-  const formNote=(hfStr||afStr)?`Casa ${ptForm(hfStr)||'—'}${hasAvgs?` (${hF}-${hA})`:''} vs Fora ${ptForm(afStr)||'—'}${hasAvgs?` (${aF}-${aA})`:''} · ajuste ${fAdj+mAdj>=0?'+':''}${((fAdj+mAdj)*100).toFixed(1)}%`:null;
-  return{ctx,sp,hfStr,afStr,hasAvgs,hF,hA,aF,aA,fAdj,mAdj,iAdj,adj,pAdj,evAdj,backedForm,hi,ai,hd,ad,formNote};
+  const fundScore=Math.round(clamp(50+adj*420,10,95));
+  const formNote=reasons.length?`${reasons.slice(0,3).join(' · ')} · Fund. ${fundScore}/100`:((hfStr||afStr)?`Casa ${ptForm(hfStr)||'—'} vs Fora ${ptForm(afStr)||'—'} · Fund. ${fundScore}/100`:null);
+  const injurySummary=dir===1?(h.injuryImpact?.summary||null):dir===-1?(a.injuryImpact?.summary||null):null;
+  return{ctx,sp,hfStr,afStr,hasAvgs,hF,hA,aF,aA,fAdj,offAdj,defAdj,homeAdj,mAdj,iAdj,adj,pAdj,evAdj,fundScore,backedForm,backedInjScore,hInjScore,aInjScore,hi,ai,hd,ad,reasons,formNote,scouting:{fundScore,delta:+adj.toFixed(4),reasons:reasons.slice(0,4),injurySummary,pillars:{form:+fAdj.toFixed(4),off:+offAdj.toFixed(4),def:+defAdj.toFixed(4),home:+homeAdj.toFixed(4),inj:+iAdj.toFixed(4)}}};
 }
 
 function scorePickForAgent(ag, l){
   const s=ag.strategy||{}, wts=s.weights||{};
   const sk=agSegKey({sport:EV[l.e][0],market:l.g,odd:l.o}), w=wts[sk]??1;
   const c=evalLegContext(l);
-  return c.evAdj*1.4+(c.pAdj-0.45)*0.28+(w-1)*0.1;
+  const fb=(c.fundScore-50)/500;
+  return (c.evAdj*1.1+fb*1.5+c.pAdj*0.14)*w;
 }
 const oddTier = o => o<1.5?'fav':o<2.15?'mid':'dog';
 const bktKeys = m => [`sp:${m.sport}`,`sm:${m.market=='totals'?m.sport+'_totals_'+(m.side||'over'):m.sport+'_h2h'}`,`od:${oddTier(m.odd)}`];
@@ -1440,7 +1555,12 @@ function agentVotesForLeg(l){
     if (l.o < (s.minOdd ?? 1.2) || l.o > (s.maxOdd ?? 4)) return false;
     if (c.pAdj < (s.minProb ?? 0.35)) return false;
     if (c.evAdj < (s.minEdge ?? 0)) return false;
-    if (ag.id === 'conservador' && c.backedForm != null && c.backedForm < 0.25) return false;
+    if (c.ctx) {
+      if (ag.id === 'conservador' && (c.fundScore < 52 || (c.backedForm != null && c.backedForm < 0.25) || c.backedInjScore >= 3.2)) return false;
+      if ((ag.id === 'futebol' || ag.id === 'basket') && (c.fundScore < 48 || c.backedInjScore >= 4.2)) return false;
+      if (ag.id === 'combinadas' && (c.fundScore < 50 || c.backedInjScore >= 3.5)) return false;
+      if (ag.id === 'valor' && c.fundScore < 42) return false;
+    }
     return true;
   });
 }
@@ -1454,10 +1574,13 @@ const ESPN_LIVE_LEAGUES = [
   { path: 'basketball/nba', sport: 'B', league: 'NBA' },
   { path: 'soccer/por.1', sport: 'F', league: 'Primeira Liga' },
   { path: 'soccer/eng.1', sport: 'F', league: 'Premier League' },
+  { path: 'soccer/eng.2', sport: 'F', league: 'Championship' },
   { path: 'soccer/esp.1', sport: 'F', league: 'La Liga' },
   { path: 'soccer/ita.1', sport: 'F', league: 'Serie A' },
   { path: 'soccer/ger.1', sport: 'F', league: 'Bundesliga' },
   { path: 'soccer/fra.1', sport: 'F', league: 'Ligue 1' },
+  { path: 'soccer/bel.1', sport: 'F', league: 'Jupiler Pro League' },
+  { path: 'soccer/ned.1', sport: 'F', league: 'Eredivisie' },
   { path: 'soccer/uefa.champions', sport: 'F', league: 'Champions League' },
   { path: 'soccer/uefa.europa', sport: 'F', league: 'Europa League' },
   { path: 'tennis/atp', sport: 'T', league: 'ATP' },
@@ -2236,23 +2359,55 @@ function renderGameExpanded(e, oBtn){
   const raw = EVENT_RAW[e];
 
   // 1) Bloco de Contexto Real (Forma, Últimos 5 jogos, Lesões, Estádio, Árbitro)
+  const sp = EV[e][0];
   const teamBox = (label, t, isHome) => {
     if(!t)return`<div class="ctx-box"><h4>${clean(label)}</h4><div class="m">Sem dados detalhados disponíveis para esta competição.</div></div>`;
     const injs = t.injuries || [];
+    const st = t.stats || {};
+    const imp = t.injuryImpact || { level: injs.length ? 'medio' : 'nenhum', summary: injs.length ? `${injs.length} baixa(s)` : 'Sem baixas reportadas' };
     const fStr = teamFormStr(t);
     const avgTxt = (t.avgF!=null && t.avgA!=null) ? `Média U5: <b>${t.avgF}</b> marcados · <b>${t.avgA}</b> sofridos` : '';
     const recentHtml = (Array.isArray(t.recentGames) && t.recentGames.length)
       ? `<div class="recent-list">${t.recentGames.map(g=>`<div class="recent-row"><span><b style="color:${g.res==='W'?'var(--g)':g.res==='L'?'var(--red)':'var(--mut)'}">${g.res==='W'?'V':g.res==='L'?'D':'E'}</b> <b>${clean(g.score)}</b> <span class="m">${clean(g.ha||'vs')} ${clean(g.opp||'')}</span></span><span class="m">${clean(g.date||'')}</span></div>`).join('')}</div>`
       : (t.last5?.length ? `<div class="m" style="font-size:11.5px">Últimos: ${t.last5.map(clean).join(' · ')}</div>` : '');
+
+    // Métricas profundas de jogo (Futebol: remates à baliza, posse, cantos, CS | Basket: FG%, 3P%, FT%, reb, ast, tov)
+    const cells = [];
+    if(sp==='F'){
+      if(st.sotF!=null)cells.push(['Rem. baliza',`${st.sotF} / ${st.sotA??'—'}`]);
+      if(st.shotsF!=null)cells.push(['Remates tot.',`${st.shotsF} / ${st.shotsA??'—'}`]);
+      if(st.poss!=null)cells.push(['Posse',`${st.poss}%`]);
+      if(st.corners!=null)cells.push(['Cantos/j',`${st.corners}`]);
+      if(st.csRate!=null)cells.push(['Clean sheet',`${st.csRate}%`]);
+      if(st.bttsRate!=null)cells.push(['Ambas marc.',`${st.bttsRate}%`]);
+    }else if(sp==='B'){
+      if(st.ppg!=null)cells.push(['PPG / Sofr.',`${st.ppg} / ${st.oppg??'—'}`]);
+      if(st.fgPct!=null)cells.push(['FG%',`${st.fgPct}%`]);
+      if(st.fg3Pct!=null)cells.push(['3P%',`${st.fg3Pct}%`]);
+      if(st.ftPct!=null)cells.push(['FT%',`${st.ftPct}%`]);
+      if(st.reb!=null)cells.push(['Ressaltos',`${st.reb}`]);
+      if(st.ast!=null)cells.push(['Assist.',`${st.ast}`]);
+      if(st.tov!=null)cells.push(['Turnovers',`${st.tov}`]);
+      if(st.stl!=null)cells.push(['Roubos',`${st.stl}`]);
+    }
+    const statsGrid = cells.length ? `<div class="stat-mini-grid">${cells.map(([k,v])=>`<div class="stat-mini"><span>${k}</span><b>${clean(v)}</b></div>`).join('')}</div>` : '';
+    const startersHtml = (t.starters?.length || t.leaders?.length)
+      ? `<div class="starters-box">${t.leaders?.length?`<div><b>⭐ Líderes:</b> ${t.leaders.map(x=>`${clean(x.name)} (${clean(x.value)})`).join(' · ')}</div>`:''}${t.starters?.length?`<div><b>👥 Último ${sp==='B'?'cinco':'onze'}:</b> ${t.starters.slice(0,sp==='B'?5:11).map(clean).join(', ')}</div>`:''}</div>`
+      : '';
+    const impLbl = imp.level==='alto'?'🔴 Impacto Alto':imp.level==='medio'?'🟡 Impacto Mod.':imp.level==='baixo'?'🟢 Baixo impacto':'✅ OK';
+
     return`<div class="ctx-box">
-      <h4>${isHome?'🏠':'✈️'} ${clean(label)}</h4>
+      <h4>${isHome?'🏠':'✈️'} ${clean(label)} ${t.rank?`<span class="lg-tag">#${t.rank}</span>`:''}</h4>
       <div class="m">Registo: <b>${clean(t.record||'—')}</b>${t.splitRec?` · ${isHome?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}</div>
       ${fStr?renderFormBadges(fStr):''}
+      ${statsGrid}
       ${recentHtml}
       ${avgTxt?`<div class="m" style="font-size:11.5px;margin-top:4px">${avgTxt}</div>`:''}
-      <div style="margin-top:6px">
-        <span class="m" style="font-weight:600">Lesões / Baixas:</span>
-        ${injs.length?injs.map(j=>`<div class="inj-item"><span>${clean(j.name)}</span><span class="badge b-bad" style="padding:1px 6px;font-size:10px">${clean(j.status)}</span></div>`).join(''):`<div class="m" style="font-size:11.5px;color:var(--g)">Sem baixas reportadas na ESPN.</div>`}
+      ${startersHtml}
+      <div style="margin-top:7px">
+        <span class="m" style="font-weight:700">🚑 Boletim médico:</span><span class="inj-impact ${clean(imp.level||'nenhum')}">${impLbl}</span>
+        ${imp.summary?`<div class="m" style="font-size:11px;margin:2px 0 4px">${clean(imp.summary)}</div>`:''}
+        ${injs.length?injs.map(j=>`<div class="inj-item"><div><span><b>${clean(j.name)}</b>${j.pos?` <span class="m">(${clean(j.pos)})</span>`:''}</span><span class="inj-role">${j.impact==='alto'?'⭐ Crítico':j.impact==='medio'?'Rotação':'Suplente'}${j.statSummary?` · ${clean(j.statSummary)}`:''}${j.detail?` · ${clean(j.detail)}`:''}${j.returnDate?` · Reg.: ${clean(j.returnDate)}`:''}</span></div><span class="badge ${j.impact==='alto'?'b-bad':j.impact==='medio'?'b-fair':'b-pend'}" style="padding:1px 6px;font-size:10px">${clean(j.status)}</span></div>`).join(''):`<div class="m" style="font-size:11.5px;color:var(--g)">Sem baixas relevantes reportadas.</div>`}
       </div>
     </div>`;
   };
@@ -2453,10 +2608,15 @@ function renderAgentes(){
     }
     const lsPick = x.status==='PENDING' ? findLiveScoreForMatch(x.home, x.away, x.sport) : null;
     const lsPickHtml = lsPick ? `<span class="live-pill ${lsPick.state==='in'?'in':'post'}">${lsPick.state==='in'?'Ao vivo: ':'Final: '}${clean(lsPick.homeScore)}-${clean(lsPick.awayScore)} (${clean(lsPick.statusText)})</span>` : '';
-    const formPillHtml = (x.formNote || Math.abs(x.ctxDelta||0)>=0.002)
-      ? `<span class="form-impact-pill ${(x.ctxDelta||0)>0.002?'pos':(x.ctxDelta||0)<-0.002?'neg':''}" title="${clean(x.formNote||'Forma recente considerada')}">📈 Forma ${(x.ctxDelta||0)>=0?'+':''}${((x.ctxDelta||0)*100).toFixed(1)}%</span>`
+    const fScore = x.fundScore ?? x.scouting?.fundScore ?? null;
+    const fundPillHtml = fScore!=null
+      ? `<span class="fund-pill ${fScore>=60?'high':fScore<48?'low':''}" title="Avaliação fundamental (Forma, Remates/FG%/3P%, Defesa, Casa/Fora e Impacto Médico)">📊 Fund. ${fScore}/100</span>`
       : '';
-    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${formPillHtml}</div>${x.formNote?`<div class="m" style="font-size:11.5px">📊 ${clean(x.formNote)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
+    const formPillHtml = (x.formNote || Math.abs(x.ctxDelta||0)>=0.002)
+      ? `<span class="form-impact-pill ${(x.ctxDelta||0)>0.002?'pos':(x.ctxDelta||0)<-0.002?'neg':''}" title="${clean(x.formNote||'Análise fundamental aplicada')}">${(x.ctxDelta||0)>=0?'+':''}${((x.ctxDelta||0)*100).toFixed(1)}%</span>`
+      : '';
+    const scoutLine = (x.scouting?.reasons?.length ? x.scouting.reasons.join(' · ') : x.formNote) || '';
+    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${fundPillHtml} ${formPillHtml}</div>${scoutLine?`<div class="m" style="font-size:11.5px">🎯 ${clean(scoutLine)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
   }).join('');
 
   return`<div class="row" style="margin:0 0 12px">
@@ -2698,7 +2858,7 @@ document.addEventListener('click', e => {
 });
 
 // ---------- Live Odds Loader ----------
-const LIGAS=['basketball_nba','basketball_euroleague','soccer_portugal_primeira_liga','soccer_epl','soccer_spain_la_liga'];
+const LIGAS=['basketball_nba','basketball_euroleague','soccer_portugal_primeira_liga','soccer_epl','soccer_efl_champ','soccer_spain_la_liga','soccer_germany_bundesliga','soccer_italy_serie_a','soccer_belgium_first_div','soccer_france_ligue_one','soccer_netherlands_eredivisie'];
 const BKN={betclic_fr:'Betclic',pinnacle:'Pinnacle',unibet_fr:'Unibet',onexbet:'1xBet',betsson:'Betsson',williamhill:'William Hill',winamax_fr:'Winamax',marathonbet:'Marathonbet',betfair_ex_eu:'Betfair Exch',coolbet:'Coolbet',matchbook:'Matchbook',sport888:'888sport'};
 function powerDevig(prices){
   const inv=prices.reduce((s,x)=>s+1/x,0);if(inv<=1.0001)return prices.map(x=>1/x/inv);
@@ -2912,33 +3072,52 @@ function analyzeLegFactors(l){
     detail:`Prob. sem margem ${pc(l.p)} vs @${l.o.toFixed(2)} (${l.refSource||'Mercado'}) → EV ${sgn(evBase)}`
   });
 
-  // 2) Forma recente & Média dos últimos 5 jogos
+  // 2) Forma recente (U5)
   if(c.hfStr && c.afStr){
-    factors.push({name:'📈 Forma Recente (U5)',imp:c.fAdj+c.mAdj,detail:`Casa ${ptForm(c.hfStr)} vs Fora ${ptForm(c.afStr)}${c.hasAvgs?` · Méd. ${c.hF}-${c.hA} vs ${c.aF}-${c.aA}`:''}`});
+    factors.push({name:'📈 Forma Recente (U5)',imp:c.fAdj,detail:`Casa ${ptForm(c.hfStr)} vs Fora ${ptForm(c.afStr)}${c.hasAvgs?` · Méd. ${c.hF}-${c.hA} vs ${c.aF}-${c.aA}`:''}`});
   }else{
     factors.push({name:'📈 Forma Recente (U5)',imp:0,detail:c.ctx?'Sem série recente disponível':'Sem dados ESPN/EuroLeague para esta liga'});
   }
 
-  // 3) Lesões & Baixas
-  if(c.hi+c.ai+c.hd+c.ad>0){
-    factors.push({name:'🚑 Lesões & Baixas',imp:c.iAdj,detail:`Casa: ${c.hi} out${c.hd?` / ${c.hd} dúv.`:''} · Fora: ${c.ai} out${c.ad?` / ${c.ad} dúv.`:''}`});
-  }else{
-    factors.push({name:'🚑 Lesões & Baixas',imp:0,detail:c.ctx?'Sem baixas relevantes reportadas':'Sem boletim médico publicado'});
+  // 3) Ataque & Eficiência (remates à baliza / posse / FG% / 3P%)
+  const hs=c.ctx?.home?.stats||{}, as=c.ctx?.away?.stats||{};
+  let offDet='Sem estatísticas avançadas disponíveis';
+  if(c.sp==='F' && (hs.sotF!=null || as.sotF!=null)){
+    offDet=`Rem. baliza: ${hs.sotF??'—'} vs ${as.sotF??'—'}/j · Posse: ${hs.poss??'—'}% vs ${as.poss??'—'}% · Cantos: ${hs.corners??'—'} vs ${as.corners??'—'}`;
+  }else if(c.sp==='B' && (hs.fgPct!=null || hs.fg3Pct!=null)){
+    offDet=`FG%: ${hs.fgPct??'—'}% vs ${as.fgPct??'—'}% · 3P%: ${hs.fg3Pct??'—'}% vs ${as.fg3Pct??'—'}% · FT%: ${hs.ftPct??'—'}% vs ${as.ftPct??'—'}%`;
   }
+  factors.push({name:c.sp==='B'?'🎯 Eficácia Ofensiva (FG%/3P%)':'🎯 Ataque (Rem. baliza & Posse)',imp:c.offAdj,detail:offDet});
 
-  // 4) Casa / Fora & Estádio
+  // 4) Defesa
+  let defDet='Sem métricas defensivas publicadas';
+  if(c.sp==='F' && (c.hasAvgs || hs.sotA!=null)){
+    defDet=`Golos sofr./j: ${c.hA??'—'} vs ${c.aA??'—'}${hs.sotA!=null?` · Rem. baliza sofr.: ${hs.sotA} vs ${as.sotA??'—'}`:''}${hs.csRate!=null?` · CS: ${hs.csRate}% vs ${as.csRate??'—'}%`:''}`;
+  }else if(c.sp==='B' && (hs.oppg!=null || hs.reb!=null)){
+    defDet=`Pts sofr./j: ${hs.oppg??c.hA??'—'} vs ${as.oppg??c.aA??'—'}${hs.reb!=null?` · Reb: ${hs.reb} vs ${as.reb??'—'}`:''}${hs.tov!=null?` · TOV: ${hs.tov} vs ${as.tov??'—'}`:''}`;
+  }
+  factors.push({name:'🛡️ Defesa',imp:c.defAdj,detail:defDet});
+
+  // 5) Impacto Real das Lesões (Estrela vs Rotação vs Suplente)
+  const hImp=c.ctx?.home?.injuryImpact, aImp=c.ctx?.away?.injuryImpact;
+  const injDet=(hImp?.summary||aImp?.summary)
+    ? `Casa (${(c.hInjScore||0).toFixed(1)}): ${hImp?.summary||'OK'} | Fora (${(c.aInjScore||0).toFixed(1)}): ${aImp?.summary||'OK'}`
+    : (c.hi+c.ai+c.hd+c.ad>0?`Casa: ${c.hi} out · Fora: ${c.ai} out`:'Sem baixas relevantes reportadas');
+  factors.push({name:'🚑 Boletim Médico (Impacto)',imp:c.iAdj,detail:injDet});
+
+  // 6) Casa / Fora & Estádio
   const hRec=c.ctx?.home?.splitRec||c.ctx?.home?.record;
   const aRec=c.ctx?.away?.splitRec||c.ctx?.away?.record;
-  factors.push({name:'🏟️ Casa/Fora & Local',imp:0,detail:`${c.ctx?.venue||'Local n/d'}${hRec||aRec?` · Casa ${hRec||'—'} vs Fora ${aRec||'—'}`:''}`});
+  factors.push({name:'🏟️ Fator Casa/Fora & Local',imp:c.homeAdj,detail:`${c.ctx?.venue||'Local n/d'}${hRec||aRec?` · Casa ${hRec||'—'} vs Fora ${aRec||'—'}`:''}${c.ctx?.home?.rank?` · #${c.ctx.home.rank} vs #${c.ctx.away?.rank||'—'}`:''}`});
 
-  // 5) Árbitro
+  // 7) Árbitro
   factors.push({name:'⚖️ Arbitragem',imp:0,detail:c.ctx?.referee?`Árbitro: ${c.ctx.referee}`:'Árbitro ainda não divulgado pela liga'});
 
-  // 6) Consenso dos 5 Agentes (já considerando forma & lesões)
+  // 8) Consenso dos 5 Agentes (já considerando os 6 pilares)
   const votes=agentVotesForLeg(l);
-  factors.push({name:'🤖 Consenso Agentes',imp:votes.length>=2?0.008:votes.length===0?-0.008:0,detail:votes.length?`${votes.length}/5 aprovam (${votes.map(v=>v.icon).join(' ')})`:'0/5 agentes aprovam nos filtros atuais'});
+  factors.push({name:'🤖 Consenso Agentes',imp:votes.length>=2?0.008:votes.length===0?-0.008:0,detail:`Fund. ${c.fundScore}/100 · ${votes.length?`${votes.length}/5 aprovam (${votes.map(v=>v.icon).join(' ')})`:'0/5 agentes aprovam nos filtros atuais'}`});
 
-  return{l,pAdj:c.pAdj,evAdj:c.evAdj,adj:c.adj,factors,votes,hasInjRisk:(l.side==='home'&&c.hi>=3)||(l.side==='away'&&c.ai>=3)};
+  return{l,pAdj:c.pAdj,evAdj:c.evAdj,adj:c.adj,fundScore:c.fundScore,factors,votes,hasInjRisk:c.backedInjScore>=3.2};
 }
 
 function simulateBetslip(legs, stake){
@@ -3181,23 +3360,32 @@ function answerEventSubIntent(e, q, isFollowUp){
   const ctx=matchContext[e], sp=EV[e][0], allLs=allLegsForEvent(e);
   const head=`<div><b>${ICO[sp]} ${clean(game(e))}</b><div class="m">${clean(LG[e]||'')} · ${whenShort(TM[e])}</div></div>`;
 
-  // Sub-intenção: Lesões / baixas
-  if(/\b(lesao|lesoes|lesionado|lesionados|baixa|baixas|ausencia|ausencias|medico|out|desfalque|desfalques)\b/.test(q)){
-    if(!ctx)return head+`<div class="adv-box"><div class="m">Ainda não tenho boletim médico ESPN para este jogo/competição.</div></div>`;
+  // Sub-intenção: Lesões / baixas / impacto médico
+  if(/\b(lesao|lesoes|lesionado|lesionados|baixa|baixas|ausencia|ausencias|medico|out|desfalque|desfalques|onze|titulares|jogadores)\b/.test(q)){
+    if(!ctx)return head+`<div class="adv-box"><div class="m">Ainda não tenho boletim médico para este jogo/competição.</div></div>`;
     const fmt=t=>{
       const list=t?.injuries||[];
-      if(!list.length)return`<div class="m" style="color:var(--g)">Sem baixas reportadas na ESPN.</div>`;
-      return list.map(j=>`<div class="inj-item"><span>${clean(j.name)}</span><span class="badge b-bad" style="padding:1px 6px;font-size:10px">${clean(j.status)}</span></div>`).join('');
+      const imp=t?.injuryImpact;
+      const hdImp=imp?.summary?`<div class="m" style="font-weight:600;margin-bottom:4px">${clean(imp.summary)}</div>`:'';
+      const stTxt=t?.starters?.length?`<div class="m" style="margin-top:4px"><b>👥 Último ${sp==='B'?'cinco':'onze'}:</b> ${t.starters.map(clean).join(', ')}</div>`:'';
+      if(!list.length)return hdImp+`<div class="m" style="color:var(--g)">Sem baixas relevantes reportadas.</div>`+stTxt;
+      return hdImp+list.map(j=>`<div class="inj-item"><div><b>${clean(j.name)}</b> <span class="inj-role">${j.impact==='alto'?'⭐ Crítico':j.impact==='medio'?'Rotação':'Suplente'}${j.statSummary?` · ${clean(j.statSummary)}`:''}${j.detail?` · ${clean(j.detail)}`:''}</span></div><span class="badge ${j.impact==='alto'?'b-bad':'b-pend'}" style="padding:1px 6px;font-size:10px">${clean(j.status)}</span></div>`).join('')+stTxt;
     };
-    const hi=(ctx.home?.injuries||[]).length, ai=(ctx.away?.injuries||[]).length;
-    const tip=hi>ai+1?`⚠️ <b>${clean(EV[e][1])}</b> tem mais baixas (${hi} vs ${ai}) — cuidado antes de apoiar a equipa da casa.`:ai>hi+1?`⚠️ <b>${clean(EV[e][2])}</b> tem mais baixas (${ai} vs ${hi}) — pode favorecer <b>${clean(EV[e][1])}</b>.`:`Sem desequilíbrio grave reportado em lesões.`;
-    return head+`<div class="adv-box"><b>🏠 ${clean(EV[e][1])} (${hi})</b>${fmt(ctx.home)}</div><div class="adv-box"><b>✈️ ${clean(EV[e][2])} (${ai})</b>${fmt(ctx.away)}</div><div class="m" style="margin-top:6px">${tip}</div>`;
+    const hs=ctx.home?.injuryImpact?.score||0, as=ctx.away?.injuryImpact?.score||0;
+    const tip=hs>as+1.5?`⚠️ <b>${clean(EV[e][1])}</b> tem maior impacto médico (${hs.toFixed(1)} vs ${as.toFixed(1)}) — cuidado ao apoiar a casa.`:as>hs+1.5?`⚠️ <b>${clean(EV[e][2])}</b> tem maior impacto médico (${as.toFixed(1)} vs ${hs.toFixed(1)}) — favorece <b>${clean(EV[e][1])}</b>.`:`Sem desequilíbrio grave de baixas críticas reportadas.`;
+    return head+`<div class="adv-box"><b>🏠 ${clean(EV[e][1])}</b>${fmt(ctx.home)}</div><div class="adv-box"><b>✈️ ${clean(EV[e][2])}</b>${fmt(ctx.away)}</div><div class="m" style="margin-top:6px">${tip}</div>`;
   }
 
-  // Sub-intenção: Forma recente / últimos jogos / médias
-  if(/\b(forma|ultimos|ultimo|passado|passados|registo|media|medias|estatistica|estatisticas|desempenho)\b/.test(q)){
-    if(!ctx)return head+`<div class="adv-box"><div class="m">Sem dados de forma recente ESPN para esta competição.</div></div>`;
-    const box=(name,t,isH)=>`<div class="adv-box"><b>${isH?'🏠':'✈️'} ${clean(name)}</b><div class="m">Registo: <b>${clean(t?.record||'—')}</b>${t?.splitRec?` · ${isH?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}</div>${t?.form?renderFormBadges(t.form):''}${t?.last5?.length?`<div class="m">Últimos: ${t.last5.map(clean).join(' · ')}</div>`:`<div class="m">Série de placares não disponível na ESPN.</div>`}${t?.avgF!=null?`<div class="m">Média U5: <b>${t.avgF}</b> marcados / <b>${t.avgA}</b> sofridos</div>`:''}</div>`;
+  // Sub-intenção: Forma recente / remates / 3 pontos / defesa / médias
+  if(/\b(forma|ultimos|ultimo|passado|passados|registo|media|medias|estatistica|estatisticas|desempenho|remate|remates|baliza|posse|canto|cantos|defesa|defende|ataque|ataca|triplo|triplos|3p|fg|percentagem)\b/.test(q)){
+    if(!ctx)return head+`<div class="adv-box"><div class="m">Sem estatísticas profundas disponíveis para esta competição.</div></div>`;
+    const box=(name,t,isH)=>{
+      const st=t?.stats||{};
+      const metrics=sp==='F'
+        ? `${st.sotF!=null?`Rem. baliza: <b>${st.sotF}</b> (sofr. ${st.sotA??'—'}) · `:''}${st.poss!=null?`Posse: <b>${st.poss}%</b> · `:''}${st.csRate!=null?`CS: <b>${st.csRate}%</b>`:''}`
+        : `${st.fgPct!=null?`FG%: <b>${st.fgPct}%</b> · `:''}${st.fg3Pct!=null?`3P%: <b>${st.fg3Pct}%</b> · `:''}${st.reb!=null?`Reb: <b>${st.reb}</b> · `:''}${st.tov!=null?`TOV: <b>${st.tov}</b>`:''}`;
+      return`<div class="adv-box"><b>${isH?'🏠':'✈️'} ${clean(name)}${t?.rank?` (#${t.rank})`:''}</b><div class="m">Registo: <b>${clean(t?.record||'—')}</b>${t?.splitRec?` · ${isH?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}</div>${teamFormStr(t)?renderFormBadges(teamFormStr(t)):''}${metrics?`<div class="m" style="margin-top:3px">${metrics}</div>`:''}${t?.last5?.length?`<div class="m">Últimos: ${t.last5.map(clean).join(' · ')}</div>`:''}${t?.avgF!=null?`<div class="m">Média U5: <b>${t.avgF}</b> marcados / <b>${t.avgA}</b> sofridos</div>`:''}</div>`;
+    };
     return head+box(EV[e][1],ctx.home,true)+box(EV[e][2],ctx.away,false);
   }
 

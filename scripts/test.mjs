@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gradeOutcome as g, namesMatch as n } from './fetch_odds.mjs';
-import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents } from './agents.mjs';
+import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment } from './agents.mjs';
 
 test('liquidação', () => {
   assert.equal(g({ market: 'h2h', side: 'home' }, 2, 1), 'GREEN');
@@ -91,4 +91,47 @@ test('multi-agente: forma recente e resultados ajustam EV e bloqueiam má série
   assert.equal(res.picks[0].eventId, 'hot');
   assert.ok(res.picks[0].ctxDelta > 0);
   assert.ok(res.picks[0].formNote && res.picks[0].formNote.includes('VVVVV'));
+});
+
+test('multi-agente: 6 pilares (remates à baliza, 3P%, defesa, casa/fora e impacto real de lesões)', () => {
+  const now = Date.now();
+  const future = new Date(now + 12 * 36e5).toISOString();
+  // Estrela lesionada pesa muito mais que 2 suplentes
+  const starCtx = {
+    home: {
+      form: 'WDWWW', splitRec: '7-1-0', rank: 2, avgF: 2.3, avgA: 0.7,
+      stats: { sotF: 6.4, sotA: 2.4, poss: 61, csRate: 60 },
+      injuryImpact: { score: 0.3, level: 'baixo', summary: '1 suplente fora' },
+    },
+    away: {
+      form: 'LLDLL', splitRec: '1-1-6', rank: 16, avgF: 0.8, avgA: 2.0,
+      stats: { sotF: 2.7, sotA: 6.1, poss: 42, csRate: 10 },
+      injuryImpact: { score: 4.0, level: 'alto', summary: '2 baixas críticas' },
+    },
+  };
+  const strongAdj = computeContextAdjustment({ sport: 'F', market: 'h2h', side: 'home', odd: 1.75, pModel: 0.56, ev: -0.02 }, starCtx);
+  const weakAdj = computeContextAdjustment({ sport: 'F', market: 'h2h', side: 'away', odd: 4.0, pModel: 0.27, ev: 0.08 }, starCtx);
+  assert.ok(strongAdj.fundScore >= 70);
+  assert.ok(weakAdj.fundScore <= 30);
+  assert.ok(strongAdj.scouting.reasons.some((r) => /Remates à baliza/i.test(r)));
+
+  const bCtx = {
+    home: { form: 'WWWLW', splitRec: '12-2', avgF: 118, avgA: 106, stats: { ppg: 118, oppg: 106, fgPct: 49.5, fg3Pct: 39.2, reb: 46, ast: 29, tov: 12, stl: 9, blk: 6 }, injuryImpact: { score: 0 } },
+    away: { form: 'LLWLL', splitRec: '3-11', avgF: 104, avgA: 119, stats: { ppg: 104, oppg: 119, fgPct: 43.2, fg3Pct: 32.1, reb: 40, ast: 21, tov: 16, stl: 6, blk: 3 }, injuryImpact: { score: 2.8 } },
+  };
+  const bAdj = computeContextAdjustment({ sport: 'B', market: 'h2h', side: 'home', odd: 1.45, pModel: 0.68, ev: -0.014 }, bCtx);
+  assert.ok(bAdj.fundScore >= 70);
+  assert.ok(bAdj.scouting.reasons.some((r) => /3P%/i.test(r)));
+
+  // Futebol agent deve recusar equipa sem fundamentos e com estrelas lesionadas mesmo com +EV bruto
+  const st = createEmptyAgentsState();
+  const fut = st.agents.find((a) => a.id === 'futebol');
+  const blocked = selectAgentPicks(
+    fut,
+    [{ key: 'x:h2h:away:', eventId: 'ev1', sport: 'F', league: 'EPL', home: 'A', away: 'B', commenceTime: future, market: 'h2h', side: 'away', odd: 2.8, pBase: 0.39, pModel: 0.39, ev: 0.092, refSource: 'Pinnacle', label: 'B' }],
+    new Set(),
+    now,
+    { ev1: starCtx }
+  );
+  assert.equal(blocked.picks.length, 0);
 });
