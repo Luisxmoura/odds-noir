@@ -36,15 +36,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "$(git status --porcelain -- odds.json)" ]; then
-            echo "Sem alterações em odds.json."
+          if [ -z "$(git status --porcelain -- odds.json sim.json)" ]; then
+            echo "Sem alterações em odds.json ou sim.json."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add odds.json
-          git commit -m "chore: atualizar odds.json"
+          git add odds.json sim.json
+          git commit -m "chore: atualizar odds.json e sim.json"
           git pull --rebase origin main
           git push origin HEAD:main
 
