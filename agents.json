@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798040816784,
+  "updatedAt": 1798055684980,
   "agents": [
     {
       "id": "conservador",
@@ -45,7 +45,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798040816784,
+          "at": 1798055684980,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -106,7 +106,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798040816784,
+          "at": 1798055684980,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -165,7 +165,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798040816784,
+          "at": 1798055684980,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -189,15 +189,15 @@
       "color": "#f97316",
       "role": "Foco exclusivo em NBA e EuroLeague (Vencedor e Totais de pontos).",
       "bankStart": 100,
-      "bankCurrent": 100,
+      "bankCurrent": 99,
       "stats": {
         "greens": 0,
-        "reds": 0,
+        "reds": 1,
         "voids": 0,
-        "pending": 1,
-        "staked": 0,
-        "pnl": 0,
-        "roi": 0,
+        "pending": 0,
+        "staked": 1,
+        "pnl": -1,
+        "roi": -1,
         "winRate": 0
       },
       "strategy": {
@@ -216,24 +216,24 @@
       "bankHistory": [
         {
           "date": "2026-12-23",
-          "bank": 100,
+          "bank": 99,
           "greens": 0,
-          "reds": 0
+          "reds": 1
         }
       ],
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798040816784,
-          "settled": 0,
+          "at": 1798055684980,
+          "settled": 1,
           "greens": 0,
-          "reds": 0,
+          "reds": 1,
           "voids": 0,
-          "pnl": 0,
-          "bank": 100,
+          "pnl": -1,
+          "bank": 99,
           "lessons": [
-            "Sem apostas liquidadas desde a última verificação.",
-            "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
+            "1 resolvidas agora: 0G / 1R (-1.00€).",
+            "1/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [
             "Estratégia mantida."
@@ -285,7 +285,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798040816784,
+          "at": 1798055684980,
           "settled": 0,
           "greens": 0,
           "reds": 0,

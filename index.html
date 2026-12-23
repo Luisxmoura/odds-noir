@@ -671,8 +671,164 @@ try {
   if (savedSim && Array.isArray(savedSim.agents) && savedSim.agents.length) localAgentSim = savedSim;
 } catch (e) {}
 
-const getActiveAgents = () => (localAgentSim && Array.isArray(localAgentSim.agents) && localAgentSim.agents.length) ? localAgentSim.agents : getAgents();
-const getActiveSim = () => localAgentSim ? { picks: localAgentSim.picks || [], tickets: localAgentSim.tickets || [] } : { picks: serverSim.picks || [], tickets: serverSim.tickets || [] };
+let _liveSettledCache = { key: '', data: null };
+function gradeOutcomeClient(leg, hs, as) {
+  if (leg.sport === 'T' && leg.market === 'totals') return 'VOID';
+  if (!Number.isFinite(hs) || !Number.isFinite(as)) return null;
+  if (leg.market === 'h2h') {
+    if (leg.side === 'draw') return hs === as ? 'GREEN' : 'RED';
+    if (hs === as) return (leg.threeWay || leg.sport === 'F') ? 'RED' : 'VOID';
+    if (leg.side === 'home') return hs > as ? 'GREEN' : 'RED';
+    if (leg.side === 'away') return as > hs ? 'GREEN' : 'RED';
+  }
+  if (leg.market === 'spreads') {
+    const line = Number(leg.line);
+    if (!Number.isFinite(line)) return null;
+    if (leg.side === 'home') {
+      const diff = hs + line - as;
+      return diff === 0 ? 'VOID' : diff > 0 ? 'GREEN' : 'RED';
+    }
+    if (leg.side === 'away') {
+      const diff = as + line - hs;
+      return diff === 0 ? 'VOID' : diff > 0 ? 'GREEN' : 'RED';
+    }
+  }
+  if (leg.market === 'totals') {
+    const total = hs + as;
+    const line = Number(leg.line);
+    if (!Number.isFinite(line)) return null;
+    if (total === line) return 'VOID';
+    if (leg.side === 'over') return total > line ? 'GREEN' : 'RED';
+    if (leg.side === 'under') return total < line ? 'GREEN' : 'RED';
+  }
+  return null;
+}
+function findFinishedResultForPick(item) {
+  if (!item || !item.home || !item.away || !liveScores.length) return null;
+  const isT = item.sport === 'T';
+  const itTime = Date.parse(item.commenceTime || '');
+  for (const m of liveScores) {
+    if (m.state !== 'post') continue;
+    if (item.sport && m.sport && m.sport !== item.sport) continue;
+    if (Number.isFinite(itTime) && m.date) {
+      const mt = Date.parse(m.date);
+      if (Number.isFinite(mt) && Math.abs(mt - itTime) > 36 * 36e5) continue;
+    }
+    const direct = teamTokensMatch(m.home, item.home, isT) && teamTokensMatch(m.away, item.away, isT);
+    const swapped = !direct && teamTokensMatch(m.home, item.away, isT) && teamTokensMatch(m.away, item.home, isT);
+    if (!direct && !swapped) continue;
+    let rawHs = m.homeScore !== '' && m.homeScore != null ? Number(m.homeScore) : NaN;
+    let rawAs = m.awayScore !== '' && m.awayScore != null ? Number(m.awayScore) : NaN;
+    if (isT && (!Number.isFinite(rawHs) || !Number.isFinite(rawAs))) {
+      if (m.homeWinner || m.awayWinner) {
+        rawHs = m.homeWinner ? 1 : 0;
+        rawAs = m.awayWinner ? 1 : 0;
+      }
+    }
+    if (!Number.isFinite(rawHs) || !Number.isFinite(rawAs)) continue;
+    const hs = swapped ? rawAs : rawHs;
+    const as = swapped ? rawHs : rawAs;
+    const label = isT ? (hs > as ? `Vitória ${item.home}` : `Vitória ${item.away}`) : `${hs} - ${as}`;
+    return { hs, as, tennis: isT, label };
+  }
+  return null;
+}
+function getLiveSettledOfficial() {
+  const picksRaw = serverSim.picks || [];
+  const ticketsRaw = serverSim.tickets || [];
+  const key = `${liveScoresAt}|${serverSim.updatedAt || 0}|${agentsState.updatedAt || 0}|${picksRaw.length}|${ticketsRaw.length}`;
+  if (_liveSettledCache.key === key && _liveSettledCache.data) return _liveSettledCache.data;
+  if (!liveScores.some(m => m.state === 'post')) {
+    const res = { agents: getAgents(), picks: picksRaw, tickets: ticketsRaw };
+    _liveSettledCache = { key, data: res };
+    return res;
+  }
+  let anyMatch = false;
+  for (const p of picksRaw) {
+    if (p.status === 'PENDING' && findFinishedResultForPick(p)) { anyMatch = true; break; }
+  }
+  if (!anyMatch) {
+    outerTk: for (const tk of ticketsRaw) {
+      if (tk.status !== 'PENDING') continue;
+      for (const l of (tk.legs || [])) {
+        if (l.status === 'PENDING' && findFinishedResultForPick(l)) { anyMatch = true; break outerTk; }
+      }
+    }
+  }
+  if (!anyMatch) {
+    const res = { agents: getAgents(), picks: picksRaw, tickets: ticketsRaw };
+    _liveSettledCache = { key, data: res };
+    return res;
+  }
+  const agents = JSON.parse(JSON.stringify(getAgents()));
+  const picks = JSON.parse(JSON.stringify(picksRaw));
+  const tickets = JSON.parse(JSON.stringify(ticketsRaw));
+  const now = Date.now();
+  for (const p of picks) {
+    if (p.status !== 'PENDING') continue;
+    const hit = findFinishedResultForPick(p);
+    if (!hit) continue;
+    const st = gradeOutcomeClient(p, hit.hs, hit.as);
+    if (!st) continue;
+    p.status = st;
+    p.score = hit.label;
+    p.settledAt = now;
+    p.pnl = st === 'GREEN' ? +((+p.stake) * ((+p.odd) - 1)).toFixed(2) : st === 'RED' ? -(+p.stake) : 0;
+    p.liveSettled = true;
+  }
+  for (const tk of tickets) {
+    if (tk.status !== 'PENDING') continue;
+    const legs = tk.legs || [];
+    for (const l of legs) {
+      if (l.status !== 'PENDING') continue;
+      const hit = findFinishedResultForPick(l);
+      if (!hit) continue;
+      const st = gradeOutcomeClient(l, hit.hs, hit.as);
+      if (!st) continue;
+      l.status = st;
+      l.score = hit.label;
+      l.liveSettled = true;
+    }
+    if (legs.some(l => l.status === 'RED')) {
+      tk.status = 'RED';
+      tk.pnl = -(+tk.stake);
+      tk.settledAt = now;
+      tk.liveSettled = true;
+    } else if (legs.length && legs.every(l => l.status === 'GREEN' || l.status === 'VOID')) {
+      const eo = legs.reduce((a, l) => a * (l.status === 'GREEN' ? (+l.odd) : 1), 1);
+      tk.status = eo > 1 ? 'GREEN' : 'VOID';
+      tk.pnl = tk.status === 'GREEN' ? +((+tk.stake) * (eo - 1)).toFixed(2) : 0;
+      tk.settledAt = now;
+      tk.liveSettled = true;
+    }
+  }
+  const allItems = [...tickets, ...picks];
+  for (const ag of agents) recalcAgentStats(ag, allItems);
+  const res = { agents, picks, tickets };
+  _liveSettledCache = { key, data: res };
+  return res;
+}
+function hasPendingStartedPick() {
+  const now = Date.now();
+  const s = getActiveSim();
+  for (const p of s.picks || []) {
+    if (p.status === 'PENDING' && Date.parse(p.commenceTime || '') <= now) return true;
+  }
+  for (const tk of s.tickets || []) {
+    if (tk.status !== 'PENDING') continue;
+    for (const l of tk.legs || []) {
+      if (l.status === 'PENDING' && Date.parse(l.commenceTime || '') <= now) return true;
+    }
+  }
+  return false;
+}
+
+const getActiveAgents = () => (localAgentSim && Array.isArray(localAgentSim.agents) && localAgentSim.agents.length) ? localAgentSim.agents : getLiveSettledOfficial().agents;
+const getActiveSim = () => {
+  if (localAgentSim) return { picks: localAgentSim.picks || [], tickets: localAgentSim.tickets || [] };
+  const s = getLiveSettledOfficial();
+  return { picks: s.picks, tickets: s.tickets };
+};
 function saveLocalAgentSim() {
   try {
     if (localAgentSim) localStorage.setItem('prog_agent_sim_v1', JSON.stringify(localAgentSim));
@@ -681,11 +837,12 @@ function saveLocalAgentSim() {
 }
 function ensureLocalAgentSim() {
   if (!localAgentSim) {
+    const off = getLiveSettledOfficial();
     localAgentSim = {
       updatedAt: Date.now(),
-      agents: JSON.parse(JSON.stringify(getAgents())),
-      picks: JSON.parse(JSON.stringify(serverSim.picks || [])),
-      tickets: JSON.parse(JSON.stringify(serverSim.tickets || [])),
+      agents: JSON.parse(JSON.stringify(off.agents)),
+      picks: JSON.parse(JSON.stringify(off.picks || [])),
+      tickets: JSON.parse(JSON.stringify(off.tickets || [])),
     };
     saveLocalAgentSim();
   }
@@ -1206,19 +1363,20 @@ const P = c => c.reduce((s,l)=>s*l.p,1), O = c => c.reduce((s,l)=>s*l.o,1);
 function five(){
   const base=LEGS.filter(l=>!IN_PLAY_EVS.has(l.e)&&(!onlyEV||ev(l.p,l.o)>0)&&(!noRisk||!l.flag)),used=new Set;
   const posAll=[...base].filter(l=>ev(l.p,l.o)>0).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
-  const posReal=posAll.filter(l=>l.p>=.28&&l.o<=4.2);
-  const pos=posReal.length>=4?posReal:posAll;
+  const posReal=posAll.filter(l=>l.p>=0.30&&l.o<=4.0&&l.refSource!=='Power De-Vig');
+  const posFallback=base.filter(l=>l.p>=0.35&&l.o<=3.6&&ev(l.p,l.o)>=-0.025).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
+  const pos=posReal.length>=3?posReal:[...posReal,...posFallback.filter(x=>!posReal.includes(x))].slice(0,15);
   const multiPool=['B','F','T'].flatMap(s=>base.filter(l=>EV[l.e][0]==s&&l.p>.38&&l.o<=3.6).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,7));
-  const riskCand=(pos.length>3?posAll.filter(l=>l.p>=.22&&l.o<=5.5):base.filter(l=>l.p>.28&&l.o<=5.0));
-  const riskBase=(riskCand.length>=4?riskCand:base.filter(l=>l.p>.25)).slice().sort((a,b)=>b.o*b.p**.6-a.o*a.p**.6).slice(0,15);
+  const riskCand=base.filter(l=>l.p>=0.35&&l.o>=1.50&&l.o<=2.85);
+  const riskBase=(riskCand.length>=6?riskCand:base.filter(l=>l.p>=0.26&&l.o<=3.2)).sort((a,b)=>(ev(b.p,b.o)+b.p*.15)-(ev(a.p,a.o)+a.p*.15)).slice(0,15);
   return[
-    ['Conservadora',base.filter(l=>!l.flag&&l.conf>=58).sort((a,b)=>b.p-a.p).slice(0,10),[2],c=>P(c)],
-    ['Valor (+EV)',pos.slice(0,15),[2,3],c=>ev(P(c),O(c))*P(c)**.35],
-    ['Basquetebol',base.filter(l=>EV[l.e][0]=='B'&&l.p>=.34).sort((a,b)=>ev(b.p,b.o)+b.p*.4-(ev(a.p,a.o)+a.p*.4)).slice(0,15),[2,3],c=>P(c)*(1+2*ev(P(c),O(c)))],
-    ['Multi-desporto',multiPool,[3],c=>new Set(c.map(l=>EV[l.e][0])).size*10+ev(P(c),O(c))],
-    ['Arriscada',riskBase,[4,3],c=>O(c)*P(c)**.65]
-  ].map(([n,pool,ks,score],i)=>{
-    const all=ks.flatMap(k=>subsets(pool,k)).sort((a,b)=>score(b)-score(a)).filter(c=>!used.has(c.map(l=>l.id).sort().join()));
+    ['Conservadora',base.filter(l=>!l.flag&&l.conf>=58).sort((a,b)=>b.p-a.p).slice(0,10),[2],c=>P(c),c=>P(c)>=0.35&&O(c)<=4.0],
+    ['Valor (+EV)',pos.slice(0,15),[2,3],c=>ev(P(c),O(c))*P(c)**.35,c=>P(c)>=0.10&&O(c)<=15.0],
+    ['Basquetebol',base.filter(l=>EV[l.e][0]=='B'&&l.p>=.34).sort((a,b)=>ev(b.p,b.o)+b.p*.4-(ev(a.p,a.o)+a.p*.4)).slice(0,15),[2,3],c=>P(c)*(1+2*ev(P(c),O(c))),c=>P(c)>=0.14&&O(c)<=12.0],
+    ['Multi-desporto',multiPool,[3],c=>new Set(c.map(l=>EV[l.e][0])).size*10+ev(P(c),O(c)),c=>P(c)>=0.12&&O(c)<=15.0],
+    ['Arriscada',riskBase,[4,3],c=>O(c)*P(c)**.65,c=>P(c)>=0.04&&O(c)<=25.0]
+  ].map(([n,pool,ks,score,ok],i)=>{
+    const all=ks.flatMap(k=>subsets(pool,k)).filter(ok).sort((a,b)=>score(b)-score(a)).filter(c=>!used.has(c.map(l=>l.id).sort().join()));
     const c=all.length?all[gen%all.length]:null;if(c)used.add(c.map(l=>l.id).sort().join());return{n,c,i}
   });
 }
@@ -1919,7 +2077,7 @@ function renderResultados() {
 
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
-  if (tab === 'Ao Vivo' || liveScores.some(m => m.state === 'in')) fetchLiveScores(false);
+  if (tab === 'Ao Vivo' || liveScores.some(m => m.state === 'in') || (tab === 'Agentes' && hasPendingStartedPick())) fetchLiveScores(false);
 }, 30000);
 const game = e => EV[e] ? EV[e].slice(1).join(' - ') : e;
 const whenShort = iso => iso ? new Date(iso).toLocaleString('pt-PT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
@@ -1941,7 +2099,7 @@ function renderJogos(){
   const allEntries=Object.entries(groups);
   const spCounts={F:0,B:0,T:0};
   allEntries.forEach(([e])=>{const sp=EV[e]?.[0];if(spCounts[sp]!=null)spCounts[sp]++});
-  const evLegs=LEGS.filter(l=>ev(l.p,l.o)>0);
+  const evLegs=LEGS.filter(l=>ev(l.p,l.o)>0&&l.p>=0.22&&l.o<=5.0);
   const realisticEv=[...evLegs].filter(l=>l.p>=.25&&l.o<=4.5&&l.refSource!=='Power De-Vig').sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
   const bestEdgeLeg=realisticEv[0]||[...evLegs].sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o))[0]||null;
   const leaderAg=[...getActiveAgents()].sort((a,b)=>(b.bankCurrent||100)-(a.bankCurrent||100))[0];
@@ -1973,7 +2131,7 @@ function renderJogos(){
   const q=norm(gQuery);
   let entries=allEntries.filter(([e,ls])=>{
     if(gSport && EV[e][0]!==gSport)return false;
-    if(gEV && !ls.some(l=>ev(l.p,l.o)>0))return false;
+    if(gEV && !ls.some(l=>ev(l.p,l.o)>0&&l.p>=0.22&&l.o<=5.0))return false;
     if(gCons){
       const approved=new Set();
       ls.forEach(l=>agentVotesForLeg(l).forEach(ag=>approved.add(ag.id)));
@@ -2003,7 +2161,7 @@ function renderJogos(){
   }
   const rank = l => l.mkt==='Empate'?1:l.mkt.includes(EV[l.e][1])?0:2;
   const oBtn = (l,lbl) => {
-    const isEv = ev(l.p,l.o)>0;
+    const isEv = ev(l.p,l.o)>0&&l.p>=0.22&&l.o<=5.0;
     return`<button type="button" class="od-btn ${isEv?'is-ev':''} ${slipSel.has(l.id)?'sel':''}" data-o="${l.id}" title="${clean(l.mkt)} · Prob. ${pc(l.p)} · EV ${sgn(ev(l.p,l.o))}"><span class="lbl">${clean(lbl)}</span><b>${l.o.toFixed(2)}</b></button>`;
   };
 
@@ -2289,20 +2447,20 @@ function renderAgentes(){
     const aid = x.agentId || (x.legacy?'legacy':(x.legs?'combinadas':'valor'));
     const ag = agMap[aid];
     const agPill = ag?`<span class="lg-tag" style="border:1px solid ${ag.color}44">${ag.icon} ${clean(ag.name)}</span>`:`<span class="lg-tag">Histórico</span>`;
-    const simPill = x.simulated?`<span class="ai-chip">Sim.</span>`:'';
+    const simBannerPill = x.simulated?`<span class="ai-chip">Sim.</span>`:(x.liveSettled?`<span class="badge b-ok" style="padding:1px 7px;font-size:10.5px">⚡ Tempo real</span>`:'');
     if(x.legs){
-      return`<div class="card res-${x.status}"><div class="row" style="margin-top:0"><b>🎟️ ${clean(x.title)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} Odd <b>@${(+x.odd).toFixed(2)}</b> · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. ${pc(x.pModel||0)}</div>${x.legs.map(l=>`<div class="leg ${l.sport}"><div><b>${clean(l.label)}</b><div class="m">${ICO[l.sport]||''} ${clean(l.home)} - ${clean(l.away)} · ${whenShort(l.commenceTime)}${l.score?` · 🏁 ${clean(l.score)}`:''}</div></div><span class="odd-chip">@${(+l.odd).toFixed(2)}</span></div>`).join('')}</div>`;
+      return`<div class="card res-${x.status}"><div class="row" style="margin-top:0"><b>🎟️ ${clean(x.title)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} Odd <b>@${(+x.odd).toFixed(2)}</b> · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. ${pc(x.pModel||0)}</div>${x.legs.map(l=>`<div class="leg ${l.sport}"><div><b>${clean(l.label)}</b><div class="m">${ICO[l.sport]||''} ${clean(l.home)} - ${clean(l.away)} · ${whenShort(l.commenceTime)}${l.score?` · 🏁 ${clean(l.score)}`:''}${l.liveSettled?` <span class="badge b-ok" style="padding:0 5px;font-size:9.5px">⚡</span>`:''}</div></div><span class="odd-chip">@${(+l.odd).toFixed(2)}</span></div>`).join('')}</div>`;
     }
     const lsPick = x.status==='PENDING' ? findLiveScoreForMatch(x.home, x.away, x.sport) : null;
     const lsPickHtml = lsPick ? `<span class="live-pill ${lsPick.state==='in'?'in':'post'}">${lsPick.state==='in'?'Ao vivo: ':'Final: '}${clean(lsPick.homeScore)}-${clean(lsPick.awayScore)} (${clean(lsPick.statusText)})</span>` : '';
     const formPillHtml = (x.formNote || Math.abs(x.ctxDelta||0)>=0.002)
       ? `<span class="form-impact-pill ${(x.ctxDelta||0)>0.002?'pos':(x.ctxDelta||0)<-0.002?'neg':''}" title="${clean(x.formNote||'Forma recente considerada')}">📈 Forma ${(x.ctxDelta||0)>=0?'+':''}${((x.ctxDelta||0)*100).toFixed(1)}%</span>`
       : '';
-    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${formPillHtml}</div>${x.formNote?`<div class="m" style="font-size:11.5px">📊 ${clean(x.formNote)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
+    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${formPillHtml}</div>${x.formNote?`<div class="m" style="font-size:11.5px">📊 ${clean(x.formNote)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
   }).join('');
 
   return`<div class="row" style="margin:0 0 12px">
-    <div><h3 style="margin:0;font-size:18px">🤖 Centro Multi-Agente</h3><div class="m">5 estratégias autónomas com banca própria (100€ cada). Verificação noturna no GitHub às 23:55 UTC ou simulação instantânea aqui.</div></div>
+    <div><h3 style="margin:0;font-size:18px">🤖 Centro Multi-Agente</h3><div class="m">Os prognósticos fecham automaticamente a GREEN/RED assim que o jogo acaba (tempo real a cada 30s + gravação automática a cada 2h no GitHub).</div></div>
     <div style="display:flex;gap:7px;flex-wrap:wrap">
       <button type="button" class="btn-sim" data-a="simallag">⚡ Simular Dia dos 5 &amp; Aprender</button>
       <button type="button" class="chip ${activeAgentId==='ALL'?'on':''}" data-ag="ALL">Ver todos</button>

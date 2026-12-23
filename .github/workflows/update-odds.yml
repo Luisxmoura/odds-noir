@@ -3,6 +3,7 @@ name: Atualizar Odds
 on:
   schedule:
     - cron: '0 9 * * *'    # manhã: resultados pendentes + odds + apostas do agente
+    - cron: '15 */2 * * *' # a cada 2h: fecha apostas terminadas a GREEN/RED (0 créditos API)
     - cron: '55 23 * * *'  # fim do dia: resultados, banca e aprendizagem do agente
   workflow_dispatch:
     inputs:
@@ -37,7 +38,7 @@ jobs:
       - name: Definir modo
         id: mode
         run: |
-          if [ "${{ github.event.schedule }}" = "55 23 * * *" ] || [ "${{ github.event.inputs.mode }}" = "settle" ]; then
+          if [ "${{ github.event.schedule }}" = "55 23 * * *" ] || [ "${{ github.event.schedule }}" = "15 */2 * * *" ] || [ "${{ github.event.inputs.mode }}" = "settle" ]; then
             echo "flag=--settle" >> "$GITHUB_OUTPUT"
           else
             echo "flag=" >> "$GITHUB_OUTPUT"

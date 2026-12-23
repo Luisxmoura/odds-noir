@@ -269,8 +269,39 @@ async function fetchEspnScores(espnPath, yyyymmdd) {
   }
 }
 
+async function fetchEuroleagueScores() {
+  try {
+    const res = await fetch(EUROLEAGUE_GAMES_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const out = [];
+    for (const g of data?.data || []) {
+      const st = String(g?.status || '').toLowerCase();
+      if (!(st === 'result' || Boolean(g?.played))) continue;
+      if (!g?.home?.name || !g?.away?.name || !g?.date) continue;
+      const hs = Number(g.home.score);
+      const as = Number(g.away.score);
+      if (!Number.isFinite(hs) || !Number.isFinite(as)) continue;
+      out.push({
+        date: Date.parse(g.date),
+        home: String(g.home.name),
+        away: String(g.away.name),
+        homeScore: hs,
+        awayScore: as,
+        tennis: false,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function settlePendingSimulations(sim) {
-  const cutoff = Date.now() - 150 * 60 * 1000; // jogo começou há pelo menos 2h30
+  const cutoff = Date.now() - 95 * 60 * 1000; // jogo começou há pelo menos 1h35 (só fecha se concluído)
   const staleVoidCutoff = Date.now() - 96 * 3600 * 1000;
   const items = [];
   for (const p of sim.picks) if (p.status === 'PENDING' && Date.parse(p.commenceTime) < cutoff) items.push(p);
@@ -279,9 +310,32 @@ async function settlePendingSimulations(sim) {
       for (const l of tk.legs || []) if (l.status === 'PENDING' && Date.parse(l.commenceTime) < cutoff) items.push(l);
   if (!items.length) return [];
 
+  // 0) EuroLeague oficial (gratuito, 0 créditos)
+  let euroGames = null;
+  for (const it of items) {
+    if (it.sportKey !== 'basketball_euroleague') continue;
+    if (euroGames === null) euroGames = await fetchEuroleagueScores();
+    const t = Date.parse(it.commenceTime);
+    const hit = euroGames.find(
+      (g) =>
+        !(Math.abs(g.date - t) > 24 * 36e5) &&
+        ((euroNamesMatch(g.home, it.home) && euroNamesMatch(g.away, it.away)) ||
+          (euroNamesMatch(g.home, it.away) && euroNamesMatch(g.away, it.home)))
+    );
+    if (hit) {
+      const swapped = !(euroNamesMatch(hit.home, it.home) && euroNamesMatch(hit.away, it.away));
+      it._res = {
+        hs: swapped ? hit.awayScore : hit.homeScore,
+        as: swapped ? hit.homeScore : hit.awayScore,
+        tennis: false,
+      };
+    }
+  }
+
   // 1) Placar final via ESPN (gratuito). Procura no dia UTC do jogo e no anterior (fusos dos EUA).
   const cache = new Map();
   for (const it of items) {
+    if (it._res) continue;
     const paths = ESPN_MAP[it.sportKey] || (it.sport === 'T' ? ['tennis/atp', 'tennis/wta'] : []);
     const t = Date.parse(it.commenceTime);
     const days = [t, t - 864e5].map((x) => new Date(x).toISOString().slice(0, 10).replace(/-/g, ''));
@@ -967,7 +1021,7 @@ async function main() {
     return;
   }
 
-  requireKey();
+  if (!SETTLE_ONLY) requireKey();
   const sim = loadSim(root('sim.json'));
   const agentsState = loadAgents(root('agents.json'));
 
