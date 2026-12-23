@@ -725,6 +725,7 @@ function pickDailyBetForAgent(ag, existingItems = []) {
   let pool = LEGS.filter(l => {
     const sp = EV[l.e][0];
     if (!sports.includes(sp)) return false;
+    if (IN_PLAY_EVS.has(l.e)) return false;
     if (pendingEvs.has(l.e)) return false;
     if (l.o < (s.minOdd ?? 1.2) || l.o > (s.maxOdd ?? 4.0)) return false;
     const c = evalLegContext(l);
@@ -735,14 +736,14 @@ function pickDailyBetForAgent(ag, existingItems = []) {
   });
   if (!pool.length) {
     pool = LEGS.filter(l => {
-      if (!sports.includes(EV[l.e][0]) || pendingEvs.has(l.e)) return false;
+      if (!sports.includes(EV[l.e][0]) || IN_PLAY_EVS.has(l.e) || pendingEvs.has(l.e)) return false;
       const c = evalLegContext(l);
       if (ag.id === 'conservador' && c.backedForm != null && c.backedForm < 0.25) return false;
       return c.pAdj >= Math.max(0.32, (s.minProb ?? 0.4) - 0.1) && c.evAdj >= (s.minEdge ?? 0) - 0.045;
     });
   }
   if (!pool.length) {
-    pool = LEGS.filter(l => sports.includes(EV[l.e][0]) && !pendingEvs.has(l.e));
+    pool = LEGS.filter(l => sports.includes(EV[l.e][0]) && !IN_PLAY_EVS.has(l.e) && !pendingEvs.has(l.e));
   }
   if (!pool.length) pool = LEGS.filter(l => sports.includes(EV[l.e][0]));
   if (!pool.length) return null;
@@ -1173,8 +1174,9 @@ const TN={t1:{surf:'Terra batida',spw:[.655,.610],elo:[1910,1800],min7:[260,410]
 const PREV={b1:[221,235,230,218,242,227,233,238,225,231,229,240],b2:[158,171,166,160,169,173,155,168,170,162,167,172]};
 
 const manual={};let LEGS=[];
+const IN_PLAY_EVS = new Set();
 function build(){
-  LEGS=[];EVENT_RAW={};EXTRA_LEGS={};ALL_LEGS_BY_ID={};
+  LEGS=[];EVENT_RAW={};EXTRA_LEGS={};ALL_LEGS_BY_ID={};IN_PLAY_EVS.clear();
   for(const k in LG)delete LG[k];for(const k in TM)delete TM[k];for(const k in EV)if(!(k in DEMO_EV))delete EV[k];
   if(live)return buildLive();
   Object.assign(EV,DEMO_EV);
@@ -1202,7 +1204,7 @@ let gen=0,onlyEV=false,noRisk=false,sgm=false;
 function subsets(a,k,f=0,c=[],r=[]){if(c.length==k){r.push(c);return r}for(let i=f;i<a.length;i++){const l=a[i];if(c.some(x=>x.e==l.e&&(!sgm||x.mkt==l.mkt||x.g&&x.g==l.g&&x.e==l.e||x.e[0]=='t'&&x.mkt[0]==l.mkt[0])))continue;subsets(a,k,i+1,[...c,l],r)}return r}
 const P = c => c.reduce((s,l)=>s*l.p,1), O = c => c.reduce((s,l)=>s*l.o,1);
 function five(){
-  const base=LEGS.filter(l=>(!onlyEV||ev(l.p,l.o)>0)&&(!noRisk||!l.flag)),used=new Set;
+  const base=LEGS.filter(l=>!IN_PLAY_EVS.has(l.e)&&(!onlyEV||ev(l.p,l.o)>0)&&(!noRisk||!l.flag)),used=new Set;
   const posAll=[...base].filter(l=>ev(l.p,l.o)>0).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
   const posReal=posAll.filter(l=>l.p>=.28&&l.o<=4.2);
   const pos=posReal.length>=4?posReal:posAll;
@@ -1257,7 +1259,7 @@ function renderSlip(){
   }
   wrap.innerHTML=`<div class="slip-panel">
     <div class="slip-hd"><span>🎟️ Boletim (${c.length})</span><button type="button" class="icon-btn" data-slip="toggle">✕</button></div>
-    <div class="slip-body">${c.map(l=>`<div class="slip-item"><div><b>${clean(l.mkt)}</b><div class="m">${clean(game(l.e))}${l.derived?' · <span class="ai-chip">Modelo</span>':''}</div></div><div style="display:flex;align-items:center;gap:6px"><span class="odd-chip">@${l.o.toFixed(2)}</span><button type="button" class="icon-btn" data-o="${l.id}">✕</button></div></div>`).join('')}</div>
+    <div class="slip-body">${c.map(l=>`<div class="slip-item"><div><b>${clean(l.mkt)}</b><div class="m">${clean(game(l.e))}${IN_PLAY_EVS.has(l.e)?' · <span class="live-pill in" style="font-size:10px;padding:0 6px"><span class="live-dot"></span> Ao vivo</span>':''}${l.derived?' · <span class="ai-chip">Modelo</span>':''}</div></div><div style="display:flex;align-items:center;gap:6px"><span class="odd-chip">@${l.o.toFixed(2)}</span><button type="button" class="icon-btn" data-o="${l.id}">✕</button></div></div>`).join('')}</div>
     <div class="slip-ft">
       <div class="row" style="margin:0"><span class="m">Odd total</span><b>@${o.toFixed(2)}</b></div>
       <div class="row" style="margin:0"><span class="m">Prob. ${pc(p)}</span><span class="badge ${ce>0?'b-ok':ce>=-.05?'b-fair':'b-bad'}">EV ${sgn(ce)}</span></div>
@@ -1540,6 +1542,62 @@ function dateKeyDaysAgo(n) {
   return new Date(Date.now() - n * 864e5).toISOString().slice(0, 10).replaceAll('-', '');
 }
 
+const EUROLEAGUE_LIVE_URL = 'https://feeds.incrowdsports.com/provider/euroleague-feeds/v2/competitions/E/seasons/E2026/games?limit=400';
+
+function parseEuroleagueGames(data) {
+  const now = Date.now();
+  const minT = now - 7 * 864e5;
+  const maxT = now + 3 * 864e5;
+  const out = [];
+  for (const g of (data?.data || [])) {
+    if (!g?.home?.name || !g?.away?.name || !g?.date) continue;
+    const t = Date.parse(g.date);
+    if (!Number.isFinite(t)) continue;
+    const st = String(g.status || '').toLowerCase();
+    const isLive = st === 'live';
+    const isPost = st === 'result' || Boolean(g.played);
+    if (!isLive && (t < minT || t > maxT)) continue;
+    const state = isLive ? 'in' : (isPost ? 'post' : 'pre');
+    const qKeys = ['q1', 'q2', 'q3', 'q4', 'ot1', 'ot2', 'ot3'];
+    const hq = g.home.quarters || {}, aq = g.away.quarters || {};
+    const lsH = [], lsA = [];
+    for (const k of qKeys) {
+      const hv = hq[k], av = aq[k];
+      if (hv == null && av == null) continue;
+      if (k.startsWith('ot') && (Number(hv) === 0 && Number(av) === 0)) continue;
+      if (isLive && Number(hv) === 0 && Number(av) === 0 && lsH.length >= 1) break;
+      lsH.push(Number(hv) || 0);
+      lsA.push(Number(av) || 0);
+    }
+    const qNum = Math.min(4, Math.max(1, lsH.length));
+    const statusText = isLive
+      ? `${lsH.length > 4 ? 'OT' : 'Q' + qNum}${g.minute ? ' · ' + g.minute : ''}`
+      : (isPost ? 'Final' : whenShort(g.date));
+    const hs = Number(g.home.score) || 0;
+    const as = Number(g.away.score) || 0;
+    out.push({
+      id: `euroleague:${g.id}`,
+      espnPath: '',
+      espnEventId: '',
+      sport: 'B',
+      league: 'EuroLeague',
+      home: String(g.home.name),
+      away: String(g.away.name),
+      homeScore: state === 'pre' ? '' : String(hs),
+      awayScore: state === 'pre' ? '' : String(as),
+      state,
+      statusText,
+      date: g.date,
+      venue: g.venue?.name || '',
+      lsH: state === 'pre' ? [] : lsH,
+      lsA: state === 'pre' ? [] : lsA,
+      homeWinner: isPost && hs > as,
+      awayWinner: isPost && as > hs,
+    });
+  }
+  return out;
+}
+
 async function fetchLiveScores(manualRefresh = false) {
   if (liveScoresLoading) return;
   liveScoresLoading = true;
@@ -1558,21 +1616,68 @@ async function fetchLiveScores(manualRefresh = false) {
         url: `https://site.api.espn.com/apis/site/v2/sports/${f.path}/scoreboard?dates=${dateKeyDaysAgo(d)}`,
       }))),
     ];
-    const results = await Promise.allSettled(
-      tasks.map(async ({ meta, url }) => {
-        const r = await fetch(url, { cache: 'no-store' });
-        if (!r.ok) return [];
-        const d = await r.json();
-        return (d?.events || []).flatMap(ev => parseEspnEvent(ev, meta));
-      })
-    );
+    const euPromise = fetch(EUROLEAGUE_LIVE_URL, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => (d ? parseEuroleagueGames(d) : []))
+      .catch(() => []);
+    const [results, euGames] = await Promise.all([
+      Promise.allSettled(
+        tasks.map(async ({ meta, url }) => {
+          const r = await fetch(url, { cache: 'no-store' });
+          if (!r.ok) return [];
+          const d = await r.json();
+          return (d?.events || []).flatMap(ev => parseEspnEvent(ev, meta));
+        })
+      ),
+      euPromise,
+    ]);
     const map = new Map();
     for (const res of results) {
       if (res.status !== 'fulfilled') continue;
       for (const m of res.value) map.set(m.id, m);
     }
+    for (const m of euGames) map.set(m.id, m);
+    const merged = [...map.values()];
+
+    // Garantir que qualquer jogo de odds.json já iniciado (0–150 min) aparece em Ao Vivo mesmo sem feed de placar
+    const now = Date.now();
+    for (const g of (live?.events || [])) {
+      const t = Date.parse(g.commence_time);
+      const ageMin = (now - t) / 60000;
+      if (!(ageMin >= 0 && ageMin <= 150)) continue;
+      const sp = g.sport_key[0] === 's' ? 'F' : (g.sport_key[0] === 'b' ? 'B' : 'T');
+      const isT = sp === 'T';
+      const exists = merged.some(m =>
+        m.sport === sp &&
+        ((teamTokensMatch(m.home, g.home_team, isT) && teamTokensMatch(m.away, g.away_team, isT)) ||
+         (teamTokensMatch(m.home, g.away_team, isT) && teamTokensMatch(m.away, g.home_team, isT)))
+      );
+      if (!exists) {
+        merged.push({
+          id: `odds_live:${g.id}`,
+          espnPath: '',
+          espnEventId: '',
+          sport: sp,
+          league: g.sport_title || SP[sp],
+          home: g.home_team,
+          away: g.away_team,
+          homeScore: '',
+          awayScore: '',
+          state: 'in',
+          statusText: `Em curso (${Math.max(1, Math.round(ageMin))} min)`,
+          date: g.commence_time,
+          venue: '',
+          lsH: [],
+          lsA: [],
+          homeWinner: false,
+          awayWinner: false,
+          noScoreFeed: true,
+        });
+      }
+    }
+
     const order = { in: 0, post: 1, pre: 2 };
-    liveScores = [...map.values()].sort((a, b) => {
+    liveScores = merged.sort((a, b) => {
       const oa = order[a.state] ?? 3, ob = order[b.state] ?? 3;
       if (oa !== ob) return oa - ob;
       const ta = Date.parse(a.date || 0) || 0, tb = Date.parse(b.date || 0) || 0;
@@ -1583,14 +1688,25 @@ async function fetchLiveScores(manualRefresh = false) {
     // manter últimos resultados em memória
   } finally {
     liveScoresLoading = false;
+    if (live) build();
     updateAiSub();
     if (tab === 'Ao Vivo' || tab === 'Resultados' || tab === 'Jogos' || tab === 'Agentes') render();
     if (tab === 'Resultados') loadFinishedOddsForVisible(24);
   }
 }
 
+function normMatchName(s) {
+  return norm(s)
+    .replace(/milano/g, 'milan')
+    .replace(/munich/g, 'munchen')
+    .replace(/\b(kk|bc|fc|cb|as|sk|bk|saski|pallacanestro|basketball|basket|club|de|the|meridianbet|mozzart|bet|fuzul|aktor|playtika|rapyd|kosner|ea7|emporio|armani|vitoria|gasteiz|belgrade|istanbul|athens|piraeus|kaunas|tel|aviv)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function teamTokensMatch(a, b, isTennis) {
-  const na = norm(a), nb = norm(b);
+  const na = isTennis ? norm(a) : normMatchName(a);
+  const nb = isTennis ? norm(b) : normMatchName(b);
   if (!na || !nb) return false;
   if (na === nb) return true;
   const A = na.split(' ').filter(w => w.length >= 2);
@@ -1656,8 +1772,8 @@ function renderScoreCard(m, includeWinningOdds = false) {
       ${stBadge}
     </div>
     <div class="lcard-teams">
-      <div class="lcard-row ${hCls}"><span>${clean(m.home)}</span><span class="sc">${clean(m.homeScore || '0')}</span></div>
-      <div class="lcard-row ${aCls}"><span>${clean(m.away)}</span><span class="sc">${clean(m.awayScore || '0')}</span></div>
+      <div class="lcard-row ${hCls}"><span>${clean(m.home)}</span><span class="sc">${m.noScoreFeed || m.homeScore === '' ? '—' : clean(m.homeScore)}</span></div>
+      <div class="lcard-row ${aCls}"><span>${clean(m.away)}</span><span class="sc">${m.noScoreFeed || m.awayScore === '' ? '—' : clean(m.awayScore)}</span></div>
     </div>
     ${splitsHtml}
     ${winOddsHtml}
@@ -1875,6 +1991,8 @@ function renderJogos(){
       const ma=Math.max(...a[1].map(l=>ev(l.p,l.o))),mb=Math.max(...b[1].map(l=>ev(l.p,l.o)));
       return mb-ma;
     }
+    const la=IN_PLAY_EVS.has(a[0])?0:1, lb=IN_PLAY_EVS.has(b[0])?0:1;
+    if(la!==lb)return la-lb;
     return (Date.parse(TM[a[0]]||0)||0)-(Date.parse(TM[b[0]]||0)||0) || String(LG[a[0]]).localeCompare(String(LG[b[0]]));
   });
 
@@ -1915,7 +2033,10 @@ function renderJogos(){
       const ctx = matchContext[e];
       const injCnt = (ctx?.home?.injuries?.length||0)+(ctx?.away?.injuries?.length||0);
       const liveSc = findLiveScoreForMatch(EV[e][1], EV[e][2], sp);
-      const livePillHtml = liveSc ? `<span class="live-pill ${liveSc.state==='in'?'in':'post'}">${liveSc.state==='in'?'<span class="live-dot"></span>':'🏁'} ${clean(liveSc.homeScore)}-${clean(liveSc.awayScore)} · ${clean(liveSc.statusText)}</span>` : '';
+      const isLiveEv = IN_PLAY_EVS.has(e) || liveSc?.state === 'in';
+      const livePillHtml = liveSc && !liveSc.noScoreFeed && liveSc.homeScore !== ''
+        ? `<span class="live-pill ${liveSc.state==='in'?'in':'post'}">${liveSc.state==='in'?'<span class="live-dot"></span>':'🏁'} ${clean(liveSc.homeScore)}-${clean(liveSc.awayScore)} · ${clean(liveSc.statusText)}</span>${isLiveEv?'<span class="m" style="font-size:10.5px">pré-jogo</span>':''}`
+        : (isLiveEv ? `<span class="live-pill in"><span class="live-dot"></span> Ao vivo · pré-jogo</span>` : '');
       return`<article class="gcard ${sp} ${isExp?'expanded':''}">
         <div class="gcard-top">
           <div class="gcard-meta"><span class="tag ${sp}">${ICO[sp]}</span><span class="m">${TM[e]?whenShort(TM[e]):'Demo'}</span>${livePillHtml}${injCnt?`<span class="badge b-bad" style="padding:1px 7px;font-size:10.5px">🚑 ${injCnt}</span>`:''}</div>
@@ -2510,9 +2631,14 @@ function buildDerivedMarkets(e, sp, g, h2hMain, totMain){
 
 function buildLive(){
   const casa=$('casa').value,pref=[casa,'betclic_fr','unibet_fr','betsson','onexbet','pinnacle'];
+  const now=Date.now();
   for(const g of live.events){
-    if(Date.parse(g.commence_time)<Date.now())continue;
     const sp=g.sport_key[0]=='s'?'F':g.sport_key[0]=='b'?'B':'T',e=String(g.id).replace(/["' ,<>]/g,'');
+    const ageMin=(now-Date.parse(g.commence_time))/60000;
+    const knownSc=ageMin>0?findLiveScoreForMatch(g.home_team,g.away_team,sp):null;
+    // Manter jogos em curso (até 2h45 desde o início, salvo se já estiverem terminados)
+    if(ageMin>165 || (ageMin>0 && knownSc?.state==='post'))continue;
+    if(ageMin>=0)IN_PLAY_EVS.add(e);
     EV[e]=[sp,g.home_team,g.away_team];
     LG[e]=g.sport_title||SP[sp];
     TM[e]=g.commence_time;
