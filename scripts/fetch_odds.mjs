@@ -188,6 +188,18 @@ export function gradeOutcome(leg, hs, as) {
     if (leg.side === 'home') return hs > as ? 'GREEN' : 'RED';
     if (leg.side === 'away') return as > hs ? 'GREEN' : 'RED';
   }
+  if (leg.market === 'spreads') {
+    const line = Number(leg.line);
+    if (!Number.isFinite(line)) return null;
+    if (leg.side === 'home') {
+      const diff = hs + line - as;
+      return diff === 0 ? 'VOID' : diff > 0 ? 'GREEN' : 'RED';
+    }
+    if (leg.side === 'away') {
+      const diff = as + line - hs;
+      return diff === 0 ? 'VOID' : diff > 0 ? 'GREEN' : 'RED';
+    }
+  }
   if (leg.market === 'totals') {
     const total = hs + as;
     const line = Number(leg.line);
@@ -594,9 +606,10 @@ async function fetchOdds() {
   const pull = async (k, days) => {
     attempted++;
     try {
+      const markets = k.startsWith('tennis_') ? 'h2h,totals' : 'h2h,spreads,totals';
       const data = await apiGet(`/${encodeURIComponent(k)}/odds`, {
         regions: 'eu',
-        markets: 'h2h,totals',
+        markets,
         oddsFormat: 'decimal',
         commenceTimeTo: isoWindow(days),
       });
@@ -625,6 +638,178 @@ async function fetchOdds() {
     console.log(`[OK] Ténis complementar (Unibet EU): ${extra.length} jogos`);
   }
   return events;
+}
+
+// ---------- Contexto real via ESPN (0 créditos na The Odds API) ----------
+function parseEspnTeamStats(comp, sum, teamName, isHome) {
+  const recs = Array.isArray(comp?.records) ? comp.records : [];
+  const overall = recs.find((r) => /total|overall/i.test(r?.name || r?.type || ''))?.summary || recs[0]?.summary || null;
+  const splitRec = isHome
+    ? recs.find((r) => /home/i.test(r?.name || r?.type || ''))?.summary || null
+    : recs.find((r) => /road|away/i.test(r?.name || r?.type || ''))?.summary || null;
+  const form = typeof comp?.form === 'string' && comp.form.trim() ? comp.form.trim().toUpperCase() : null;
+
+  const l5Groups = Array.isArray(sum?.lastFiveGames) ? sum.lastFiveGames : [];
+  const l5 = l5Groups.find((g) => namesMatch(g?.team?.displayName || g?.team?.shortDisplayName || '', teamName));
+  const last5 = [];
+  let sumF = 0;
+  let sumA = 0;
+  let cntS = 0;
+  for (const ev of (l5?.events || []).slice(0, 5)) {
+    const gr = String(ev?.gameResult || '').toUpperCase();
+    const sc = String(ev?.score || '').trim();
+    if (gr || sc) last5.push(`${gr} ${sc}`.trim());
+    const m = sc.match(/(\d+)\s*-\s*(\d+)/);
+    if (m) {
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      if (Number.isFinite(a) && Number.isFinite(b)) {
+        const hi = Math.max(a, b);
+        const lo = Math.min(a, b);
+        if (gr === 'W') { sumF += hi; sumA += lo; }
+        else if (gr === 'L') { sumF += lo; sumA += hi; }
+        else { sumF += a; sumA += b; }
+        cntS += 1;
+      }
+    }
+  }
+
+  const injGroups = Array.isArray(sum?.injuries) ? sum.injuries : [];
+  const injG = injGroups.find((g) => namesMatch(g?.team?.displayName || g?.team?.shortDisplayName || '', teamName));
+  const injuries = (injG?.injuries || [])
+    .filter((x) => /out|doubtful|questionable|day-to-day|suspended/i.test(x?.status || ''))
+    .slice(0, 6)
+    .map((x) => ({
+      name: String(x?.athlete?.displayName || x?.athlete?.shortName || 'Jogador'),
+      status: String(x?.status || 'Dúvida'),
+      detail: String(x?.type?.description || x?.details?.type || '').slice(0, 60),
+    }));
+
+  return {
+    record: overall,
+    splitRec,
+    form,
+    last5,
+    avgF: cntS ? +(sumF / cntS).toFixed(1) : null,
+    avgA: cntS ? +(sumA / cntS).toFixed(1) : null,
+    injuries,
+  };
+}
+
+async function fetchEspnBoardWithIds(espnPath, yyyymmdd) {
+  try {
+    const res = await fetch(
+      `https://site.api.espn.com/apis/site/v2/sports/${espnPath}/scoreboard?dates=${yyyymmdd}`,
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(6000) }
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const out = [];
+    for (const ev of data?.events || []) {
+      const comp = ev?.competitions?.[0];
+      const cs = comp?.competitors || [];
+      if (!comp || cs.length !== 2) continue;
+      const home = cs.find((c) => c.homeAway === 'home') || cs[0];
+      const away = cs.find((c) => c.homeAway === 'away') || cs[1];
+      const hName = home?.team?.displayName || home?.athlete?.displayName || '';
+      const aName = away?.team?.displayName || away?.athlete?.displayName || '';
+      if (!hName || !aName) continue;
+      out.push({
+        espnId: String(ev.id),
+        espnPath,
+        date: Date.parse(comp.date || ev.date),
+        homeName: hName,
+        awayName: aName,
+        homeComp: home,
+        awayComp: away,
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchMatchContext(events) {
+  const dayPairs = new Map();
+  for (const ev of events) {
+    const paths = ESPN_MAP[ev.sport_key];
+    if (!paths?.length) continue;
+    const t = Date.parse(ev.commence_time);
+    if (!Number.isFinite(t)) continue;
+    const days = ev.sport_key === 'basketball_nba' ? [t, t - 864e5] : [t];
+    for (const p of paths) {
+      for (const dt of days) {
+        const dStr = new Date(dt).toISOString().slice(0, 10).replace(/-/g, '');
+        dayPairs.set(`${p}:${dStr}`, { p, dStr });
+      }
+    }
+  }
+
+  const boardCache = new Map();
+  const pairs = [...dayPairs.values()];
+  for (let i = 0; i < pairs.length; i += 6) {
+    await Promise.all(
+      pairs.slice(i, i + 6).map(async ({ p, dStr }) => {
+        boardCache.set(`${p}:${dStr}`, await fetchEspnBoardWithIds(p, dStr));
+      })
+    );
+  }
+
+  const matched = [];
+  for (const ev of events) {
+    const paths = ESPN_MAP[ev.sport_key];
+    if (!paths?.length) continue;
+    const t = Date.parse(ev.commence_time);
+    if (!Number.isFinite(t)) continue;
+    const days = ev.sport_key === 'basketball_nba' ? [t, t - 864e5] : [t];
+    outer: for (const p of paths) {
+      for (const dt of days) {
+        const dStr = new Date(dt).toISOString().slice(0, 10).replace(/-/g, '');
+        const hit = (boardCache.get(`${p}:${dStr}`) || []).find(
+          (g) =>
+            !(Math.abs(g.date - t) > 18 * 36e5) &&
+            ((namesMatch(g.homeName, ev.home_team) && namesMatch(g.awayName, ev.away_team)) ||
+              (namesMatch(g.homeName, ev.away_team) && namesMatch(g.awayName, ev.home_team)))
+        );
+        if (hit) {
+          const swapped = !(namesMatch(hit.homeName, ev.home_team) && namesMatch(hit.awayName, ev.away_team));
+          matched.push({ ev, hit, swapped });
+          break outer;
+        }
+      }
+    }
+  }
+
+  const matches = {};
+  for (let i = 0; i < matched.length; i += 6) {
+    await Promise.all(
+      matched.slice(i, i + 6).map(async ({ ev, hit, swapped }) => {
+        let sum = null;
+        try {
+          const res = await fetch(
+            `https://site.api.espn.com/apis/site/v2/sports/${hit.espnPath}/summary?event=${hit.espnId}`,
+            { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(6000) }
+          );
+          if (res.ok) sum = await res.json();
+        } catch {
+          sum = null;
+        }
+        const officials = Array.isArray(sum?.gameInfo?.officials) ? sum.gameInfo.officials : [];
+        const referee = officials[0]?.displayName || null;
+        const venue = sum?.gameInfo?.venue?.fullName || null;
+        const homeComp = swapped ? hit.awayComp : hit.homeComp;
+        const awayComp = swapped ? hit.homeComp : hit.awayComp;
+        matches[String(ev.id)] = {
+          venue,
+          referee,
+          home: parseEspnTeamStats(homeComp, sum, ev.home_team, true),
+          away: parseEspnTeamStats(awayComp, sum, ev.away_team, false),
+        };
+      })
+    );
+  }
+  return { at: Date.now(), matches };
 }
 
 // Todas as seleções analisadas: é com estas que o modelo aprende. close = última odd vista antes do jogo.
@@ -698,6 +883,9 @@ async function main() {
       events,
     }, 0);
     console.log(`Odds recolhidas: ${events.length} jogos.`);
+    const context = await fetchMatchContext(events);
+    writeJsonAtomic(root('context.json'), context, 0);
+    console.log(`Contexto ESPN recolhido: ${Object.keys(context.matches).length} jogos (forma, lesões, estádio, árbitro).`);
   }
 
   sim.updatedAt = Date.now();

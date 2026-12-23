@@ -10,6 +10,10 @@ test('liquidação', () => {
   assert.equal(g({ market: 'h2h', side: 'home', threeWay: true }, 1, 1), 'RED');
   assert.equal(g({ market: 'totals', side: 'over', line: 2.5 }, 2, 1), 'GREEN');
   assert.equal(g({ sport: 'T', market: 'totals', side: 'under', line: 22.5 }, 1, 0), 'VOID');
+  assert.equal(g({ market: 'spreads', side: 'home', line: -1.5 }, 2, 0), 'GREEN');
+  assert.equal(g({ market: 'spreads', side: 'home', line: -1.5 }, 2, 1), 'RED');
+  assert.equal(g({ market: 'spreads', side: 'home', line: -1 }, 2, 1), 'VOID');
+  assert.equal(g({ market: 'spreads', side: 'away', line: 5.5 }, 100, 96), 'GREEN');
 });
 
 test('nomes', () => {
