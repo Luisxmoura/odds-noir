@@ -1,0 +1,18 @@
+{
+  "name": "Prognostik",
+  "short_name": "Prognostik",
+  "description": "Plataforma multi-agente de análise de odds, simulação Monte Carlo e consultor IA.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

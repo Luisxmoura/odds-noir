@@ -1,4 +1,4 @@
-// Sistema Multi-Agente Odds Noir: 5 agentes autónomos especializados, cada um com
+// Sistema Multi-Agente Prognostik: 5 agentes autónomos especializados, cada um com
 // banca simulada própria (100€), estratégia, histórico de apostas e aprendizagem diária.
 import { existsSync, readFileSync } from 'node:fs';
 

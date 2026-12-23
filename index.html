@@ -4,7 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#090d16">
-<title>Odds Noir — Multi-Agente &amp; Consultor IA</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prognostik">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Prognostik — Multi-Agente &amp; Consultor IA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -375,10 +380,66 @@ textarea{width:100%;height:105px;margin:8px 0}
 .spark{display:flex;align-items:flex-end;gap:3px;height:42px;margin-top:8px}
 .spark i{flex:1;border-radius:3px 3px 0 0;background:linear-gradient(180deg,var(--acc2),var(--acc));min-height:4px;opacity:.88}
 
+/* ---------- Prognostik Pro Features ---------- */
+button.chip.cons-on.on{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-bd)}
+button.chip.inj-on.on{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.dash-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:14px}
+.dash-card{
+  background:var(--card);border:1px solid var(--line);border-left:3px solid var(--dc,var(--acc));
+  border-radius:var(--radius);padding:11px 14px;display:flex;flex-direction:column;gap:3px;
+  text-align:left;transition:all .15s;color:var(--ink);
+}
+.dash-card.clickable{cursor:pointer}
+.dash-card.clickable:hover{border-color:var(--dc,var(--acc2));transform:translateY(-1px);background:var(--card2)}
+.dash-card small{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
+.dash-card b.dv{font-family:'Space Grotesk',sans-serif;font-size:20px;line-height:1.15;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dash-card span.ds{font-size:11.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sim-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:10px 14px;border-radius:12px;margin-bottom:12px;font-size:12.5px;
+  background:rgba(168,85,247,.12);border:1px solid rgba(168,85,247,.38);color:var(--ink2);
+}
+.agent-spotlight{
+  background:linear-gradient(145deg,rgba(17,24,39,.98),rgba(21,30,48,.96));
+  border:1px solid var(--ac,var(--acc));border-left:5px solid var(--ac,var(--acc));
+  border-radius:16px;padding:16px 18px;margin-bottom:14px;box-shadow:0 10px 28px rgba(0,0,0,.22);
+}
+html[data-theme="light"] .agent-spotlight{
+  background:linear-gradient(145deg,#ffffff,#f8fafc);box-shadow:0 8px 22px rgba(15,23,42,.08);
+}
+.spot-quote{
+  margin:10px 0;padding:11px 14px;border-radius:12px;background:var(--bg2);
+  border:1px solid var(--line);font-size:13.5px;line-height:1.5;color:var(--ink);font-style:italic;
+}
+.spot-pick{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:10px 13px;border-radius:11px;background:var(--card);border:1px solid var(--line2);margin:8px 0;
+}
+.sim-flash{
+  margin-top:12px;padding:12px 14px;border-radius:12px;
+  background:rgba(16,185,129,.09);border:1px solid rgba(16,185,129,.35);font-size:12.5px;
+}
+.sim-flash.mixed{background:rgba(245,158,11,.09);border-color:rgba(245,158,11,.35)}
+.sim-flash.red{background:rgba(244,63,94,.09);border-color:rgba(244,63,94,.35)}
+.sim-flash-item{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:5px 0;border-bottom:1px dashed var(--line);
+}
+.sim-flash-item:last-of-type{border-bottom:0}
+.calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:14px 0}
+.calc-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.calc-row label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mut)}
+.calc-row input,.calc-row select{width:100%;background:var(--bg2);font-weight:600;padding:7px 10px}
+.calc-out{
+  margin-top:10px;padding:10px 12px;border-radius:11px;background:var(--bg2);
+  border:1px solid var(--line);font-size:12.5px;display:flex;flex-direction:column;gap:5px;
+}
+
 @media (max-width:600px){
   .wrap{padding:0 12px}
-  .games-grid,.combos-grid{grid-template-columns:1fr}
+  .games-grid,.combos-grid,.calc-grid{grid-template-columns:1fr}
   .agents-grid{grid-template-columns:repeat(2,1fr)}
+  .dash-grid{grid-template-columns:repeat(2,1fr)}
   #slip-wrap{left:12px;bottom:12px}
   #ai-fab{right:12px;bottom:12px;padding:11px 14px;font-size:13px}
   #ai-chat{right:12px;bottom:12px;height:78vh}
@@ -390,7 +451,7 @@ textarea{width:100%;height:105px;margin:8px 0}
   <div class="wrap">
     <div class="top-in">
       <div class="brand-row">
-        <h1 class="brand">Odds Noir</h1>
+        <h1 class="brand">Prognostik</h1>
         <span class="status-pill demo" id="mode"><span class="dot"></span>A carregar...</span>
       </div>
       <div class="top-right">
@@ -411,7 +472,7 @@ textarea{width:100%;height:105px;margin:8px 0}
 <section id="ai-chat" hidden aria-label="Consultor de apostas IA">
   <div class="ai-hd">
     <div>
-      <div class="ai-hd-title">✨ Consultor Odds Noir IA</div>
+      <div class="ai-hd-title">✨ Consultor Prognostik IA</div>
       <div class="ai-hd-sub" id="ai-sub">Baseado em odds reais &amp; consenso dos 5 agentes</div>
     </div>
     <div style="display:flex;gap:5px">
@@ -524,6 +585,425 @@ const DEFAULT_AGENT_UI = [
   {id:'combinadas',name:'Estrategista Combinadas',icon:'🎯',color:'#a855f7',role:'Duplas/triplas sem correlação.',strategy:{minProb:.52,minEdge:-.005,minOdd:1.22,maxOdd:2.15,stakePct:.01,sports:['B','F','T'],mode:'combos',weights:{}}},
 ];
 const getAgents = () => (Array.isArray(agentsState?.agents) && agentsState.agents.length) ? agentsState.agents : DEFAULT_AGENT_UI.map(a => ({...a,bankStart:100,bankCurrent:100,stats:{greens:0,reds:0,voids:0,pending:0,staked:0,pnl:0,roi:0,winRate:0},bankHistory:[],journal:[]}));
+
+// ---------- Simulação Interativa & Aprendizagem Local dos Agentes ----------
+let localAgentSim = null;
+let lastAgentSimReport = null;
+try {
+  const savedSim = JSON.parse(localStorage.getItem('prog_agent_sim_v1'));
+  if (savedSim && Array.isArray(savedSim.agents) && savedSim.agents.length) localAgentSim = savedSim;
+} catch (e) {}
+
+const getActiveAgents = () => (localAgentSim && Array.isArray(localAgentSim.agents) && localAgentSim.agents.length) ? localAgentSim.agents : getAgents();
+const getActiveSim = () => localAgentSim ? { picks: localAgentSim.picks || [], tickets: localAgentSim.tickets || [] } : { picks: serverSim.picks || [], tickets: serverSim.tickets || [] };
+function saveLocalAgentSim() {
+  try {
+    if (localAgentSim) localStorage.setItem('prog_agent_sim_v1', JSON.stringify(localAgentSim));
+    else localStorage.removeItem('prog_agent_sim_v1');
+  } catch (e) {}
+}
+function ensureLocalAgentSim() {
+  if (!localAgentSim) {
+    localAgentSim = {
+      updatedAt: Date.now(),
+      agents: JSON.parse(JSON.stringify(getAgents())),
+      picks: JSON.parse(JSON.stringify(serverSim.picks || [])),
+      tickets: JSON.parse(JSON.stringify(serverSim.tickets || [])),
+    };
+    saveLocalAgentSim();
+  }
+  return localAgentSim;
+}
+function resetLocalAgentSim() {
+  localAgentSim = null;
+  lastAgentSimReport = null;
+  saveLocalAgentSim();
+  render();
+}
+const agSegKey = p => `${p.sport}|${p.market === 'totals' ? 'totals' : 'h2h'}|${oddTier(p.odd || 1.8)}`;
+const agSegLabel = k => {
+  const [s, m, t] = String(k || '').split('|');
+  const T = { fav: 'favoritos <1.50', mid: 'odds 1.50–2.15', dog: 'underdogs >2.15' };
+  return `${SP[s] || s} · ${m === 'totals' ? 'Totais' : 'Vencedor'} · ${T[t] || t}`;
+};
+function findMatchingLiveLeg(item) {
+  if (!item) return null;
+  if (item.legId && findLeg(item.legId)) return findLeg(item.legId);
+  return LEGS.find(l => l.e === item.eventId && l.g === item.market && l.side === item.side && (item.line == null || Math.abs((l.line ?? -999) - (+item.line)) < 0.1))
+    || (item.home && item.away ? LEGS.find(l => norm(EV[l.e]?.[1]) === norm(item.home) && norm(EV[l.e]?.[2]) === norm(item.away) && l.g === item.market && l.side === item.side) : null);
+}
+function pickDailyBetForAgent(ag, existingItems = []) {
+  if (!ag || !LEGS.length) return null;
+  const s = ag.strategy || {};
+  const sports = s.sports || ['B', 'F', 'T'];
+  const wts = s.weights || {};
+  const pendingEvs = new Set();
+  for (const x of existingItems) {
+    if ((x.agentId || (x.legs ? 'combinadas' : 'valor')) === ag.id && x.status === 'PENDING') {
+      if (x.eventId) pendingEvs.add(x.eventId);
+      if (Array.isArray(x.legs)) x.legs.forEach(l => l.eventId && pendingEvs.add(l.eventId));
+    }
+  }
+  const scoreLeg = l => {
+    const sk = agSegKey({ sport: EV[l.e][0], market: l.g, odd: l.o });
+    const w = wts[sk] ?? 1;
+    const adj = typeof analyzeLegFactors === 'function' ? analyzeLegFactors(l).pAdj : l.p;
+    const evA = adj * l.o - 1;
+    return evA * 1.4 + (adj - 0.45) * 0.28 + (w - 1) * 0.1;
+  };
+  let pool = LEGS.filter(l => {
+    const sp = EV[l.e][0];
+    if (!sports.includes(sp)) return false;
+    if (pendingEvs.has(l.e)) return false;
+    if (l.o < (s.minOdd ?? 1.2) || l.o > (s.maxOdd ?? 4.0)) return false;
+    if (l.p < (s.minProb ?? 0.35)) return false;
+    if (ev(l.p, l.o) < (s.minEdge ?? -0.01)) return false;
+    return true;
+  });
+  if (!pool.length) {
+    pool = LEGS.filter(l => sports.includes(EV[l.e][0]) && !pendingEvs.has(l.e) && l.p >= Math.max(0.32, (s.minProb ?? 0.4) - 0.1) && ev(l.p, l.o) >= (s.minEdge ?? 0) - 0.045);
+  }
+  if (!pool.length) {
+    pool = LEGS.filter(l => sports.includes(EV[l.e][0]) && !pendingEvs.has(l.e));
+  }
+  if (!pool.length) pool = LEGS.filter(l => sports.includes(EV[l.e][0]));
+  if (!pool.length) return null;
+  pool.sort((a, b) => scoreLeg(b) - scoreLeg(a));
+
+  const stake = Math.max(0.5, +((ag.bankCurrent || 100) * (s.stakePct || 0.012)).toFixed(2));
+  const now = Date.now();
+  const rnd = Math.random().toString(36).slice(2, 6);
+
+  if (s.mode === 'combos') {
+    const chosen = [], used = new Set();
+    for (const l of pool) {
+      if (used.has(l.e)) continue;
+      used.add(l.e);
+      chosen.push(l);
+      if (chosen.length === 2) break;
+    }
+    if (chosen.length >= 2) {
+      return {
+        id: `lsim_${ag.id}_${now}_${rnd}`,
+        agentId: ag.id,
+        title: `Dupla Diária · ${EV[chosen[0].e][1].split(' ')[0]} & ${EV[chosen[1].e][1].split(' ')[0]}`,
+        odd: +O(chosen).toFixed(2),
+        pModel: +P(chosen).toFixed(4),
+        stake,
+        createdAt: now,
+        status: 'PENDING',
+        settledAt: null,
+        pnl: 0,
+        simulated: true,
+        legs: chosen.map(l => ({
+          legId: l.id,
+          eventId: l.e,
+          sport: EV[l.e][0],
+          league: LG[l.e] || SP[EV[l.e][0]],
+          home: EV[l.e][1],
+          away: EV[l.e][2],
+          commenceTime: TM[l.e] || new Date(now + 36e5).toISOString(),
+          market: l.g,
+          side: l.side,
+          line: l.line ?? null,
+          label: l.mkt,
+          odd: l.o,
+          pModel: l.p,
+          score: null,
+          status: 'PENDING',
+        })),
+      };
+    }
+  }
+
+  const l = pool[0];
+  return {
+    id: `lsim_${ag.id}_${now}_${rnd}`,
+    agentId: ag.id,
+    legId: l.id,
+    eventId: l.e,
+    sport: EV[l.e][0],
+    league: LG[l.e] || SP[EV[l.e][0]],
+    home: EV[l.e][1],
+    away: EV[l.e][2],
+    commenceTime: TM[l.e] || new Date(now + 36e5).toISOString(),
+    market: l.g,
+    side: l.side,
+    line: l.line ?? null,
+    label: l.mkt,
+    odd: l.o,
+    bookmaker: l.bestBook || 'Mercado EU',
+    refSource: l.refSource || 'Mercado',
+    pBase: l.pBase,
+    pModel: l.p,
+    ev: +ev(l.p, l.o).toFixed(4),
+    conf: l.conf,
+    stake,
+    createdAt: now,
+    status: 'PENDING',
+    score: null,
+    settledAt: null,
+    pnl: 0,
+    simulated: true,
+  };
+}
+function makeSimulatedScore(item, isWin) {
+  const sp = item.sport || 'F';
+  const rInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  if (sp === 'T') {
+    const sets = isWin ? ['2 - 0', '2 - 1'] : ['0 - 2', '1 - 2'];
+    if (item.side === 'away') return isWin ? ['0 - 2', '1 - 2'][rInt(0, 1)] : ['2 - 0', '2 - 1'][rInt(0, 1)];
+    return sets[rInt(0, 1)];
+  }
+  if (sp === 'B') {
+    if (item.market === 'totals') {
+      const ln = +item.line || 218.5;
+      const wantOver = item.side === 'over' ? isWin : !isWin;
+      const tot = wantOver ? Math.floor(ln) + rInt(3, 18) : Math.max(140, Math.floor(ln) - rInt(2, 16));
+      const h = Math.round(tot / 2) + rInt(1, 6) * (Math.random() < 0.5 ? 1 : -1);
+      const a = tot - h === h ? tot - h - 1 : tot - h;
+      return `${h} - ${a}`;
+    }
+    const wantHome = item.side === 'away' ? !isWin : isWin;
+    const base = rInt(96, 118), diff = rInt(3, 14);
+    return wantHome ? `${base + diff} - ${base}` : `${base} - ${base + diff}`;
+  }
+  // Futebol
+  if (item.market === 'totals') {
+    const ln = +item.line || 2.5;
+    const wantOver = item.side === 'over' ? isWin : !isWin;
+    const tot = wantOver ? Math.max(Math.floor(ln) + 1, Math.floor(ln) + rInt(1, 2)) : Math.max(0, Math.floor(ln) - rInt(0, 2));
+    const h = rInt(0, tot), a = tot - h;
+    return `${h} - ${a}`;
+  }
+  if (item.side === 'draw') {
+    if (isWin) { const g = rInt(0, 2); return `${g} - ${g}`; }
+    const g = rInt(0, 2); return Math.random() < 0.5 ? `${g + 1} - ${g}` : `${g} - ${g + 1}`;
+  }
+  const wantHome = item.side === 'away' ? !isWin : isWin;
+  const lo = rInt(0, 1), hi = lo + rInt(1, 2);
+  return wantHome ? `${hi} - ${lo}` : `${lo} - ${hi}`;
+}
+function recalcAgentStats(ag, allItems) {
+  const mine = allItems.filter(x => (x.agentId || (x.legs ? 'combinadas' : 'valor')) === ag.id);
+  let greens = 0, reds = 0, voids = 0, pending = 0, staked = 0, pnl = 0;
+  for (const x of mine) {
+    if (x.status === 'PENDING') pending++;
+    else if (x.status === 'GREEN') { greens++; staked += +x.stake || 0; pnl += +x.pnl || 0; }
+    else if (x.status === 'RED') { reds++; staked += +x.stake || 0; pnl += +x.pnl || 0; }
+    else if (x.status === 'VOID') voids++;
+  }
+  const settled = greens + reds;
+  ag.bankCurrent = +((ag.bankStart || 100) + pnl).toFixed(2);
+  ag.stats = {
+    greens, reds, voids, pending,
+    staked: +staked.toFixed(2),
+    pnl: +pnl.toFixed(2),
+    roi: staked > 0 ? +(pnl / staked).toFixed(4) : 0,
+    winRate: settled > 0 ? +(greens / settled).toFixed(4) : 0,
+  };
+}
+function learnAgentFromSettlement(ag, settledItems, allItems) {
+  recalcAgentStats(ag, allItems);
+  const today = new Date().toISOString().slice(0, 10);
+  ag.bankHistory = Array.isArray(ag.bankHistory) ? ag.bankHistory : [];
+  ag.bankHistory.push({ date: today, bank: ag.bankCurrent, greens: ag.stats.greens, reds: ag.stats.reds });
+  if (ag.bankHistory.length > 60) ag.bankHistory = ag.bankHistory.slice(-60);
+
+  const s = (ag.strategy = ag.strategy || {});
+  s.weights = s.weights || {};
+  let gCnt = 0, rCnt = 0, cyclePnl = 0;
+  const lessons = [], changes = [];
+
+  for (const x of settledItems) {
+    const isWin = x.status === 'GREEN';
+    if (isWin) gCnt++; else rCnt++;
+    cyclePnl += +x.pnl || 0;
+    const subLegs = Array.isArray(x.legs) ? x.legs : [x];
+    for (const sl of subLegs) {
+      const sk = agSegKey(sl);
+      const oldW = +(s.weights[sk] ?? 1);
+      const winLeg = sl.status ? sl.status === 'GREEN' : isWin;
+      const newW = +clamp(oldW + (winLeg ? 0.06 : -0.08), 0.45, 1.45).toFixed(2);
+      s.weights[sk] = newW;
+      lessons.push(`${winLeg ? '🟢 Acerto' : '🔴 Falha'} em ${agSegLabel(sk)} (${sl.home || ''} - ${sl.away || ''}${sl.score ? ` · ${sl.score}` : ''}).`);
+      changes.push(`Peso ${agSegLabel(sk)}: ${oldW.toFixed(2)} → ${newW.toFixed(2)} ${newW > oldW ? '↑' : '↓'}`);
+    }
+  }
+
+  const peak = Math.max(ag.bankStart || 100, ...ag.bankHistory.map(h => +h.bank || 100));
+  const dd = peak > 0 ? (peak - ag.bankCurrent) / peak : 0;
+  const oldStake = +(s.stakePct || 0.012);
+  if (dd >= 0.05) {
+    s.stakePct = +Math.max(0.005, oldStake * 0.85).toFixed(4);
+    if (s.stakePct < oldStake) changes.push(`Proteção de drawdown (${(dd * 100).toFixed(1)}%): stake reduzida ${(oldStake * 100).toFixed(2)}% → ${(s.stakePct * 100).toFixed(2)}%.`);
+  } else if (ag.stats.roi > 0.05 && ag.bankCurrent >= peak * 0.99 && oldStake < 0.022) {
+    s.stakePct = +Math.min(0.025, oldStake * 1.08).toFixed(4);
+    if (s.stakePct > oldStake) changes.push(`Renda positiva (+${(ag.stats.roi * 100).toFixed(1)}% ROI): stake ajustada ${(oldStake * 100).toFixed(2)}% → ${(s.stakePct * 100).toFixed(2)}%.`);
+  }
+
+  if (rCnt > gCnt) {
+    const oldEdge = +(s.minEdge ?? 0), oldProb = +(s.minProb ?? 0.4);
+    s.minEdge = +Math.min(0.04, oldEdge + 0.004).toFixed(4);
+    s.minProb = +Math.min(0.72, oldProb + 0.015).toFixed(4);
+    changes.push(`Mais seletivo após RED: EV mín. ${(oldEdge * 100).toFixed(1)}% → ${(s.minEdge * 100).toFixed(1)}% · Prob. mín. ${(oldProb * 100).toFixed(1)}% → ${(s.minProb * 100).toFixed(1)}%.`);
+  } else if (gCnt > rCnt && ag.stats.roi > 0.02) {
+    const oldEdge = +(s.minEdge ?? 0), oldProb = +(s.minProb ?? 0.4);
+    s.minEdge = +Math.max(-0.015, oldEdge - 0.002).toFixed(4);
+    s.minProb = +Math.max(0.30, oldProb - 0.01).toFixed(4);
+    changes.push(`Confiança reforçada após GREEN: EV mín. ${(oldEdge * 100).toFixed(1)}% → ${(s.minEdge * 100).toFixed(1)}% · Prob. mín. ${(oldProb * 100).toFixed(1)}% → ${(s.minProb * 100).toFixed(1)}%.`);
+  }
+
+  if (!changes.length) changes.push('Parâmetros globais mantidos.');
+  ag.journal = Array.isArray(ag.journal) ? ag.journal : [];
+  ag.journal.unshift({
+    date: today,
+    at: Date.now(),
+    simulated: true,
+    settled: settledItems.length,
+    greens: gCnt,
+    reds: rCnt,
+    voids: 0,
+    pnl: +cyclePnl.toFixed(2),
+    bank: ag.bankCurrent,
+    lessons: lessons.slice(0, 6),
+    changes: changes.slice(0, 6),
+  });
+  if (ag.journal.length > 30) ag.journal = ag.journal.slice(0, 30);
+  return { greens: gCnt, reds: rCnt, pnl: +cyclePnl.toFixed(2), lessons, changes };
+}
+function runAgentCycleInternal(ag, sim) {
+  const allArr = () => [...(sim.tickets || []), ...(sim.picks || [])];
+  const isCombo = ag.strategy?.mode === 'combos';
+  const targetArr = isCombo ? sim.tickets : sim.picks;
+  let pending = targetArr.filter(x => (x.agentId || (x.legs ? 'combinadas' : 'valor')) === ag.id && x.status === 'PENDING');
+  if (!pending.length) {
+    const fresh = pickDailyBetForAgent(ag, allArr());
+    if (!fresh) return null;
+    targetArr.unshift(fresh);
+    pending = [fresh];
+  }
+  const toSettle = pending.slice(0, isCombo ? 1 : 3);
+  const settledNow = [];
+  for (const x of toSettle) {
+    if (Array.isArray(x.legs)) {
+      let allWin = true;
+      for (const sl of x.legs) {
+        const liveL = findMatchingLiveLeg(sl);
+        const pEff = liveL ? analyzeLegFactors(liveL).pAdj : (sl.pModel || 0.52);
+        const w = Math.random() < clamp(pEff, 0.08, 0.92);
+        sl.status = w ? 'GREEN' : 'RED';
+        sl.score = makeSimulatedScore(sl, w);
+        if (!w) allWin = false;
+      }
+      x.status = allWin ? 'GREEN' : 'RED';
+      x.pnl = allWin ? +((+x.stake) * ((+x.odd) - 1)).toFixed(2) : -(+x.stake);
+    } else {
+      const liveL = findMatchingLiveLeg(x);
+      const pEff = liveL ? analyzeLegFactors(liveL).pAdj : (x.pModel || 0.5);
+      const w = Math.random() < clamp(pEff, 0.08, 0.92);
+      x.status = w ? 'GREEN' : 'RED';
+      x.score = makeSimulatedScore(x, w);
+      x.pnl = w ? +((+x.stake) * ((+x.odd) - 1)).toFixed(2) : -(+x.stake);
+    }
+    x.settledAt = Date.now();
+    x.simulated = true;
+    settledNow.push(x);
+  }
+  const learned = learnAgentFromSettlement(ag, settledNow, allArr());
+  // Gerar automaticamente a próxima aposta usando a estratégia acabada de atualizar
+  const nextPick = pickDailyBetForAgent(ag, allArr());
+  if (nextPick) {
+    (Array.isArray(nextPick.legs) ? sim.tickets : sim.picks).unshift(nextPick);
+    recalcAgentStats(ag, allArr());
+  }
+  return { agent: ag, settled: settledNow, ...learned };
+}
+function simulateAgentCycle(agentId) {
+  const sim = ensureLocalAgentSim();
+  const ag = sim.agents.find(a => a.id === agentId);
+  if (!ag) return;
+  const res = runAgentCycleInternal(ag, sim);
+  sim.updatedAt = Date.now();
+  saveLocalAgentSim();
+  if (res) {
+    lastAgentSimReport = {
+      agentId: ag.id,
+      headline: `${ag.icon} ${ag.name}: ${res.greens}G / ${res.reds}R (${res.pnl >= 0 ? '+' : ''}${res.pnl.toFixed(2)}€) · Banca ${ag.bankCurrent.toFixed(2)}€`,
+      items: res.settled,
+      lessons: res.lessons,
+      changes: res.changes,
+      tone: res.greens > 0 && res.reds === 0 ? 'good' : res.reds > 0 && res.greens === 0 ? 'red' : 'mixed',
+    };
+  }
+  activeAgentId = agentId;
+  render();
+}
+function simulateAllAgentsCycle() {
+  const sim = ensureLocalAgentSim();
+  const results = [];
+  for (const ag of sim.agents) {
+    const r = runAgentCycleInternal(ag, sim);
+    if (r) results.push(r);
+  }
+  sim.updatedAt = Date.now();
+  saveLocalAgentSim();
+  const totG = results.reduce((s, r) => s + r.greens, 0);
+  const totR = results.reduce((s, r) => s + r.reds, 0);
+  const totPnl = +results.reduce((s, r) => s + r.pnl, 0).toFixed(2);
+  lastAgentSimReport = {
+    agentId: 'ALL',
+    headline: `Ciclo simulado dos 5 agentes: ${totG}G / ${totR}R (${totPnl >= 0 ? '+' : ''}${totPnl.toFixed(2)}€ líquido)`,
+    summaries: results.map(r => ({
+      id: r.agent.id,
+      icon: r.agent.icon,
+      name: r.agent.name,
+      greens: r.greens,
+      reds: r.reds,
+      pnl: r.pnl,
+      bank: r.agent.bankCurrent,
+      topChange: r.changes[0] || 'Estratégia mantida.',
+    })),
+    tone: totPnl > 0 ? 'good' : totPnl < 0 ? 'red' : 'mixed',
+  };
+  render();
+}
+function generateNewPickForAgent(agentId) {
+  const sim = ensureLocalAgentSim();
+  const ag = sim.agents.find(a => a.id === agentId);
+  if (!ag) return;
+  const fresh = pickDailyBetForAgent(ag, [...sim.tickets, ...sim.picks]);
+  if (fresh) {
+    (Array.isArray(fresh.legs) ? sim.tickets : sim.picks).unshift(fresh);
+    recalcAgentStats(ag, [...sim.tickets, ...sim.picks]);
+    sim.updatedAt = Date.now();
+    saveLocalAgentSim();
+  }
+  lastAgentSimReport = null;
+  activeAgentId = agentId;
+  render();
+}
+function buildSpotlightQuote(ag, item, isPreview) {
+  const s = ag.strategy || {};
+  const verb = isPreview ? 'Para hoje escolho' : 'A minha aposta do dia é';
+  if (Array.isArray(item.legs)) {
+    const legDesc = item.legs.map(l => `${l.label} (${l.home} - ${l.away} @${(+l.odd).toFixed(2)})`).join(' + ');
+    return `"${verb} a dupla <b>${clean(legDesc)}</b> com odd combinada <b>@${(+item.odd).toFixed(2)}</b> (prob. conjunta ${pc(item.pModel || 0)}). Evitei jogos correlacionados e dimensionei a stake em <b>${(+item.stake).toFixed(2)}€</b> (${((s.stakePct || 0.01) * 100).toFixed(2)}% da banca)."`;
+  }
+  const liveL = findMatchingLiveLeg(item);
+  const a = liveL ? analyzeLegFactors(liveL) : null;
+  const pUse = a ? a.pAdj : (item.pModel || 0.5);
+  const evUse = a ? a.evAdj : (item.ev ?? (pUse * item.odd - 1));
+  const ctx = matchContext[item.eventId || liveL?.e];
+  const ctxNotes = [];
+  if (ctx?.home?.form && ctx?.away?.form) ctxNotes.push(`forma recente ${ctx.home.form} vs ${ctx.away.form}`);
+  const hi = (ctx?.home?.injuries || []).length, ai = (ctx?.away?.injuries || []).length;
+  if (hi + ai > 0) ctxNotes.push(`boletim médico com ${hi} baixa(s) em casa e ${ai} fora`);
+  const sk = agSegKey(item), w = s.weights?.[sk];
+  const wNote = w && Math.abs(w - 1) > 0.005 ? ` Aprendizagem ativa neste segmento: peso <b>${(+w).toFixed(2)}</b> ${w > 1 ? '↑' : '↓'}.` : '';
+  const extraCtx = ctxNotes.length ? ` Tive também em conta a ${ctxNotes.join(' e ')}.` : '';
+  return `"${verb} <b>${clean(item.label)}</b> no jogo <b>${clean(item.home)} - ${clean(item.away)}</b> a <b>@${(+item.odd).toFixed(2)}</b> (${clean(item.refSource || 'referência de mercado')}). A minha probabilidade ajustada é <b>${pc(pUse)}</b> (EV <b>${sgn(evUse)}</b>), encaixando nos meus limites de risco. Stake sugerida: <b>${(+item.stake).toFixed(2)}€</b>.${extraCtx}${wNote}"`;
+}
 
 const oddTier = o => o<1.5?'fav':o<2.15?'mid':'dog';
 const bktKeys = m => [`sp:${m.sport}`,`sm:${m.market=='totals'?m.sport+'_totals_'+(m.side||'over'):m.sport+'_h2h'}`,`od:${oddTier(m.odd)}`];
@@ -640,7 +1120,7 @@ function renderSlip(){
       <div class="row" style="margin:0"><span class="m">Prob. ${pc(p)}</span><span class="badge ${ce>0?'b-ok':ce>=-.05?'b-fair':'b-bad'}">EV ${sgn(ce)}</span></div>
       <div class="stake-row"><span class="m">Stake (€) · Retorno pot. <b>${(slipStake*o).toFixed(2)}€</b></span><input id="slipStake" type="number" min="0.5" step="0.5" value="${slipStake}"></div>
       <button type="button" class="btn-sim" style="width:100%" data-a="simslip">🧪 Simular &amp; Avaliar</button>
-      <div style="display:flex;gap:8px"><button type="button" class="btn-pri" style="flex:1" data-r="${c.map(l=>l.id)}">Registar na Banca</button><button type="button" data-o="">Limpar</button></div>
+      <div style="display:flex;gap:6px"><button type="button" class="btn-pri" style="flex:1" data-r="${c.map(l=>l.id)}">Registar</button><button type="button" id="copySlipBtn" data-a="copyslip" title="Copiar boletim para WhatsApp/Telegram">📋 Copiar</button><button type="button" data-o="">Limpar</button></div>
     </div>
   </div>`;
   const stIn=$('slipStake');
@@ -651,7 +1131,7 @@ function renderSlip(){
 function agentVotesForLeg(l){
   const sp = EV[l.e][0];
   const eVal = ev(l.p, l.o);
-  return getAgents().filter(ag => {
+  return getActiveAgents().filter(ag => {
     const s = ag.strategy || {};
     if (!(s.sports || ['B','F','T']).includes(sp)) return false;
     if (l.o < (s.minOdd ?? 1.2) || l.o > (s.maxOdd ?? 4)) return false;
@@ -663,7 +1143,7 @@ function agentVotesForLeg(l){
 
 // ---------- Interface Principal ----------
 const TABS = ['Jogos','Combinadas','+EV','Agentes','Banca'];
-let tab='Jogos', gSport='', gEV=false, gQuery='', gByVal=false, evFlt='';
+let tab='Jogos', gSport='', gEV=false, gCons=false, gInj=false, gQuery='', gByVal=false, evFlt='';
 const game = e => EV[e] ? EV[e].slice(1).join(' - ') : e;
 const whenShort = iso => iso ? new Date(iso).toLocaleString('pt-PT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
 function evBadge(p,o){
@@ -680,10 +1160,51 @@ const legCard = l => `<div class="card ${EV[l.e][0]}"><div class="row"><b>${clea
 function renderJogos(){
   const groups={};
   for(const l of LEGS)(groups[l.e]||=[]).push(l);
+  const allEntries=Object.entries(groups);
+  const spCounts={F:0,B:0,T:0};
+  allEntries.forEach(([e])=>{const sp=EV[e]?.[0];if(spCounts[sp]!=null)spCounts[sp]++});
+  const evLegs=LEGS.filter(l=>ev(l.p,l.o)>0);
+  const realisticEv=[...evLegs].filter(l=>l.p>=.25&&l.o<=4.5&&l.refSource!=='Power De-Vig').sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
+  const bestEdgeLeg=realisticEv[0]||[...evLegs].sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o))[0]||null;
+  const leaderAg=[...getActiveAgents()].sort((a,b)=>(b.bankCurrent||100)-(a.bankCurrent||100))[0];
+  const leaderPl=leaderAg?+((leaderAg.bankCurrent||100)-(leaderAg.bankStart||100)).toFixed(2):0;
+
+  const dashHtml=`<div class="dash-grid">
+    <div class="dash-card" style="--dc:var(--acc2)">
+      <small>🏟️ Jogos Ativos</small>
+      <b class="dv num">${allEntries.length}</b>
+      <span class="ds">⚽ ${spCounts.F} · 🏀 ${spCounts.B} · 🎾 ${spCounts.T}</span>
+    </div>
+    <button type="button" class="dash-card clickable" style="--dc:var(--g)" data-a="gev">
+      <small>💎 Oportunidades +EV</small>
+      <b class="dv num" style="color:var(--g)">${evLegs.length}</b>
+      <span class="ds">${gEV?'Filtro +EV ativo (clica p/ ver todos)':'Clica para filtrar só +EV'}</span>
+    </button>
+    ${bestEdgeLeg?`<button type="button" class="dash-card clickable" style="--dc:var(--warn)" data-x="${bestEdgeLeg.id}">
+      <small>🔥 Melhor Edge Hoje</small>
+      <b class="dv num" style="color:var(--g)">${sgn(ev(bestEdgeLeg.p,bestEdgeLeg.o))}</b>
+      <span class="ds">${clean(bestEdgeLeg.short||bestEdgeLeg.mkt)} @${bestEdgeLeg.o.toFixed(2)} · ${clean(game(bestEdgeLeg.e))}</span>
+    </button>`:`<div class="dash-card" style="--dc:var(--warn)"><small>🔥 Melhor Edge Hoje</small><b class="dv num">—</b><span class="ds">Sem +EV agora</span></div>`}
+    ${leaderAg?`<button type="button" class="dash-card clickable" style="--dc:${leaderAg.color||'#a855f7'}" data-jumpag="${leaderAg.id}">
+      <small>🏆 Agente Líder</small>
+      <b class="dv">${leaderAg.icon} ${(+leaderAg.bankCurrent||100).toFixed(2)}€</b>
+      <span class="ds">${clean(leaderAg.name)} (${leaderPl>=0?'+':''}${leaderPl.toFixed(2)}€)</span>
+    </button>`:''}
+  </div>`;
+
   const q=norm(gQuery);
-  let entries=Object.entries(groups).filter(([e,ls])=>{
+  let entries=allEntries.filter(([e,ls])=>{
     if(gSport && EV[e][0]!==gSport)return false;
     if(gEV && !ls.some(l=>ev(l.p,l.o)>0))return false;
+    if(gCons){
+      const approved=new Set();
+      ls.forEach(l=>agentVotesForLeg(l).forEach(ag=>approved.add(ag.id)));
+      if(approved.size<2)return false;
+    }
+    if(gInj){
+      const ctx=matchContext[e];
+      if(!((ctx?.home?.injuries?.length||0)+(ctx?.away?.injuries?.length||0)))return false;
+    }
     if(q){const hay=norm(game(e)+' '+(LG[e]||''));if(!hay.includes(q))return false}
     return true;
   });
@@ -707,9 +1228,11 @@ function renderJogos(){
   };
 
   const count = entries.length;
-  const toolbar = `<div class="toolbar">
+  const toolbar = `${dashHtml}<div class="toolbar">
     ${[['','Todos'],['F','⚽ Futebol'],['B','🏀 Basquetebol'],['T','🎾 Ténis']].map(([k,t])=>`<button type="button" class="chip ${k?'sp-'+k:''} ${gSport===k?'on':''}" data-gs="${k}">${t}</button>`).join('')}
     <button type="button" class="chip ev-on ${gEV?'on':''}" data-a="gev">💎 Só +EV</button>
+    <button type="button" class="chip cons-on ${gCons?'on':''}" data-a="gcons">🔥 Consenso (2+)</button>
+    <button type="button" class="chip inj-on ${gInj?'on':''}" data-a="ginj">🚑 Com Lesões</button>
     <button type="button" class="chip ${gByVal?'on':''}" data-a="gval">${gByVal?'💎 Melhor Valor':'🕒 Por Hora'}</button>
     <input class="search" id="gSearch" type="search" placeholder="Pesquisar equipa ou liga..." value="${clean(gQuery)}">
   </div>
@@ -849,9 +1372,9 @@ function renderCombinadas(){
 }
 
 function renderAgentes(){
-  const list = getAgents();
+  const list = getActiveAgents();
   const sorted = [...list].sort((a,b)=>(b.bankCurrent||100)-(a.bankCurrent||100));
-  const picks = serverSim.picks || [], tickets = serverSim.tickets || [];
+  const { picks, tickets } = getActiveSim();
   const board = `<div class="agents-grid">${sorted.map(ag=>{
     const st = ag.stats || {};
     const pl = +((ag.bankCurrent||100)-(ag.bankStart||100)).toFixed(2);
@@ -864,16 +1387,76 @@ function renderAgentes(){
     </button>`;
   }).join('')}</div>`;
 
+  const simBanner = localAgentSim
+    ? `<div class="sim-banner"><span>🧪 <b>Simulação interativa ativa no teu browser</b> — os agentes atualizaram bancas e pesos com resultados simulados. Os dados reais do GitHub (09:00 / 23:55 UTC) continuam intactos.</span><button type="button" class="icon-btn" data-a="resetagsim">↺ Repor dados oficiais</button></div>`
+    : '';
+
   const selAgent = activeAgentId==='ALL' ? null : list.find(a=>a.id===activeAgentId);
+  let spotlightHtml = '';
   let detailHtml = '';
   if(selAgent){
+    const allCombined = [...tickets,...picks];
+    const myPending = allCombined.filter(x=>(x.agentId||(x.legs?'combinadas':'valor'))===selAgent.id && x.status==='PENDING');
+    let spotItem = myPending[0] || null, isPreview = false;
+    if(!spotItem){ spotItem = pickDailyBetForAgent(selAgent, allCombined); isPreview = true; }
+
+    let spotPickHtml = '<div class="m">Sem jogos disponíveis agora para gerar aposta deste agente.</div>';
+    if(spotItem){
+      const matchLegs = Array.isArray(spotItem.legs)
+        ? spotItem.legs.map(sl=>findMatchingLiveLeg(sl)).filter(Boolean)
+        : [findMatchingLiveLeg(spotItem)].filter(Boolean);
+      const legIds = matchLegs.map(l=>l.id);
+      const slipBtn = legIds.length===1
+        ? `<button type="button" data-o="${legIds[0]}">${slipSel.has(legIds[0])?'✓ No boletim':'+ Boletim'}</button>`
+        : (legIds.length>=2 ? `<button type="button" data-addcombo="${legIds.join(',')}">+ Boletim (dupla)</button>` : '');
+      const evalBtn = legIds.length ? `<button type="button" data-simleg="${legIds.join(',')}">🧪 Avaliar 10 000×</button>` : '';
+      spotPickHtml = `
+        <div class="spot-pick">
+          <div>
+            <b>${Array.isArray(spotItem.legs)?'🎟️ '+clean(spotItem.title):clean(spotItem.label)}</b>
+            <div class="m">${Array.isArray(spotItem.legs)?spotItem.legs.map(sl=>`${ICO[sl.sport]||''} ${clean(sl.home)} - ${clean(sl.away)}`).join(' · '):`${ICO[spotItem.sport]||''} ${clean(spotItem.home)} - ${clean(spotItem.away)} · ${clean(spotItem.league||'')}`}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="badge ${isPreview?'b-fair':'b-pend'}">${isPreview?'Pronta p/ hoje':(spotItem.simulated?'🧪 Pendente':'⏳ Oficial')}</span>
+            <span class="odd-chip">@${(+spotItem.odd).toFixed(2)}</span>
+          </div>
+        </div>
+        <div class="spot-quote">${buildSpotlightQuote(selAgent, spotItem, isPreview)}</div>
+        <div class="act-row">
+          <button type="button" class="btn-sim" data-simag="${selAgent.id}">⚡ Simular Resultado &amp; Aprender</button>
+          <button type="button" data-genag="${selAgent.id}">🎲 Nova Aposta do Dia</button>
+          ${slipBtn}${evalBtn}
+        </div>`;
+    }
+
+    let flashHtml = '';
+    if(lastAgentSimReport && lastAgentSimReport.agentId === selAgent.id){
+      const r = lastAgentSimReport;
+      flashHtml = `<div class="sim-flash ${r.tone==='good'?'':r.tone}">
+        <div style="font-weight:700;margin-bottom:6px">⚡ Resultado da Simulação — ${clean(r.headline)}</div>
+        ${(r.items||[]).map(x=>`<div class="sim-flash-item">
+          <span><b>${clean(x.label||x.title)}</b>${x.home?` <span class="m">(${clean(x.home)} - ${clean(x.away)})</span>`:''}${x.score?` · 🏁 <b>${clean(x.score)}</b>`:''}</span>
+          <span class="badge ${x.status==='GREEN'?'b-ok':'b-bad'}">${x.status==='GREEN'?'🟢 GREEN +':'🔴 RED '}${(+x.pnl).toFixed(2)}€</span>
+        </div>`).join('')}
+        ${(r.changes||[]).length?`<div style="margin-top:8px"><b>🧠 O que aprendeu &amp; ajustou:</b>${r.changes.map(c=>`<div class="m" style="color:var(--acc2)">→ ${clean(c)}</div>`).join('')}</div>`:''}
+      </div>`;
+    }
+
+    spotlightHtml = `<div class="agent-spotlight" style="--ac:${selAgent.color||'var(--acc)'}">
+      <div class="row" style="margin-top:0">
+        <b>📣 Aposta do Dia — ${selAgent.icon} ${clean(selAgent.name)}</b>
+        <span class="odd-chip">Banca ${(+selAgent.bankCurrent||100).toFixed(2)}€</span>
+      </div>
+      ${spotPickHtml}${flashHtml}
+    </div>`;
+
     const s = selAgent.strategy || {};
     const last = (selAgent.journal||[])[0];
     const hist = selAgent.bankHistory || [];
     const maxB = Math.max(101,...hist.map(h=>+h.bank||100)), minB = Math.min(99,...hist.map(h=>+h.bank||100));
     const wts = Object.entries(s.weights||{}).filter(([,v])=>Math.abs(v-1)>.005);
     detailHtml = `<div class="card" style="border-left-color:${selAgent.color||'var(--acc)'};margin-bottom:14px">
-      <div class="row" style="margin-top:0"><b>${selAgent.icon} ${clean(selAgent.name)}</b><span class="ai-chip">${last?'Última revisão: '+whenShort(last.at):'Revisão automática às 23:55 UTC'}</span></div>
+      <div class="row" style="margin-top:0"><b>📊 Estratégia &amp; Aprendizagem — ${selAgent.icon} ${clean(selAgent.name)}</b><span class="ai-chip">${last?(last.simulated?'Simulação: ':'Revisão: ')+whenShort(last.at):'Revisão automática às 23:55 UTC'}</span></div>
       <div class="m">${clean(selAgent.role)}</div>
       <div class="kpi-grid">
         <div class="kpi"><small>Prob. mínima</small><b>${pc(s.minProb||0)}</b></div>
@@ -882,9 +1465,21 @@ function renderAgentes(){
         <div class="kpi"><small>Stake por aposta</small><b>${((s.stakePct||.01)*100).toFixed(2)}%</b></div>
       </div>
       ${hist.length>1?`<div class="m"><b>Evolução da banca</b></div><div class="spark">${hist.slice(-24).map(h=>`<i style="height:${maxB>minB?15+85*(h.bank-minB)/(maxB-minB):60}%" title="${h.date}: ${(+h.bank).toFixed(2)}€"></i>`).join('')}</div>`:''}
-      ${wts.length?`<div class="bkt-grid">${wts.map(([k,v])=>`<div class="bkt"><b>${clean(k)}</b><div class="m">Peso ${(+v).toFixed(2)} ${v<1?'↓':'↑'}</div></div>`).join('')}</div>`:''}
-      ${last?`<div style="margin-top:10px"><b>Diário (${last.date})</b>${(last.lessons||[]).map(x=>`<div class="m">• ${clean(x)}</div>`).join('')}${(last.changes||[]).map(x=>`<div class="m" style="color:var(--acc2)">→ ${clean(x)}</div>`).join('')}</div>`:''}
+      ${wts.length?`<div class="bkt-grid">${wts.map(([k,v])=>`<div class="bkt"><b>${clean(agSegLabel(k))}</b><div class="m">Peso ${(+v).toFixed(2)} ${v<1?'↓':'↑'}</div></div>`).join('')}</div>`:''}
+      ${last?`<div style="margin-top:10px"><b>Diário (${last.date}${last.simulated?' · 🧪 Simulado':''})</b>${(last.lessons||[]).map(x=>`<div class="m">• ${clean(x)}</div>`).join('')}${(last.changes||[]).map(x=>`<div class="m" style="color:var(--acc2)">→ ${clean(x)}</div>`).join('')}</div>`:''}
     </div>`;
+  } else if (lastAgentSimReport && lastAgentSimReport.agentId === 'ALL') {
+    const r = lastAgentSimReport;
+    spotlightHtml = `<div class="sim-flash ${r.tone==='good'?'':r.tone}" style="margin:0 0 14px">
+      <div style="font-weight:700;margin-bottom:6px">⚡ ${clean(r.headline)}</div>
+      ${(r.summaries||[]).map(s=>`<div class="sim-flash-item">
+        <span><b>${s.icon} ${clean(s.name)}</b> <span class="m">· ${clean(s.topChange)}</span></span>
+        <span class="badge ${s.pnl>0?'b-ok':s.pnl<0?'b-bad':'b-fair'}">${s.greens}G/${s.reds}R · ${s.pnl>=0?'+':''}${s.pnl.toFixed(2)}€ → ${s.bank.toFixed(2)}€</span>
+      </div>`).join('')}
+      <div class="m" style="margin-top:6px">Clica num agente acima para ler o diário completo e a nova Aposta do Dia.</div>
+    </div>`;
+  } else {
+    spotlightHtml = `<div class="card" style="margin:0 0 14px;--s:var(--ai);padding:11px 14px"><div class="m" style="color:var(--ink2)">👆 <b>Clica em qualquer agente acima</b> para ver a sua <b>Aposta do Dia</b> explicada na 1.ª pessoa, simular o resultado e vê-lo aprender em tempo real!</div></div>`;
   }
 
   const agMap = Object.fromEntries(list.map(a=>[a.id,a]));
@@ -895,19 +1490,26 @@ function renderAgentes(){
     return true;
   }).sort((a,b)=>(a.status==='PENDING')-(b.status==='PENDING')||(b.settledAt||b.createdAt||0)-(a.settledAt||a.createdAt||0));
 
-  const badge = x => x.status==='GREEN'?`<span class="badge b-ok">🟢 GREEN +${(+x.pnl).toFixed(2)}€</span>`:x.status==='RED'?`<span class="badge b-bad">🔴 RED ${(+x.pnl).toFixed(2)}€</span>`:x.status==='VOID'?`<span class="badge b-pend">⚪ Anulada</span>`:`<span class="badge b-pend">⏳ Em jogo</span>`;
+  const badge = x => x.status==='GREEN'?`<span class="badge b-ok">🟢 GREEN +${(+x.pnl).toFixed(2)}€</span>`:x.status==='RED'?`<span class="badge b-bad">🔴 RED ${(+x.pnl).toFixed(2)}€</span>`:x.status==='VOID'?`<span class="badge b-pend">⚪ Anulada</span>`:`<span class="badge b-pend">${x.simulated?'🧪':'⏳'} Em jogo</span>`;
   const itemCards = allItems.slice(0,60).map(x=>{
     const aid = x.agentId || (x.legacy?'legacy':(x.legs?'combinadas':'valor'));
     const ag = agMap[aid];
     const agPill = ag?`<span class="lg-tag" style="border:1px solid ${ag.color}44">${ag.icon} ${clean(ag.name)}</span>`:`<span class="lg-tag">Histórico</span>`;
+    const simPill = x.simulated?`<span class="ai-chip">Sim.</span>`:'';
     if(x.legs){
-      return`<div class="card res-${x.status}"><div class="row" style="margin-top:0"><b>🎟️ ${clean(x.title)}</b>${badge(x)}</div><div class="m">${agPill} Odd <b>@${(+x.odd).toFixed(2)}</b> · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. ${pc(x.pModel||0)}</div>${x.legs.map(l=>`<div class="leg ${l.sport}"><div><b>${clean(l.label)}</b><div class="m">${ICO[l.sport]||''} ${clean(l.home)} - ${clean(l.away)} · ${whenShort(l.commenceTime)}${l.score?` · 🏁 ${clean(l.score)}`:''}</div></div><span class="odd-chip">@${(+l.odd).toFixed(2)}</span></div>`).join('')}</div>`;
+      return`<div class="card res-${x.status}"><div class="row" style="margin-top:0"><b>🎟️ ${clean(x.title)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} Odd <b>@${(+x.odd).toFixed(2)}</b> · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. ${pc(x.pModel||0)}</div>${x.legs.map(l=>`<div class="leg ${l.sport}"><div><b>${clean(l.label)}</b><div class="m">${ICO[l.sport]||''} ${clean(l.home)} - ${clean(l.away)} · ${whenShort(l.commenceTime)}${l.score?` · 🏁 ${clean(l.score)}`:''}</div></div><span class="odd-chip">@${(+l.odd).toFixed(2)}</span></div>`).join('')}</div>`;
     }
-    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)}</div><div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
+    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)}</div><div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
   }).join('');
 
-  return`<div class="row" style="margin:0 0 12px"><div><h3 style="margin:0;font-size:18px">🤖 Centro Multi-Agente</h3><div class="m">5 estratégias autónomas com banca própria (100€ cada). Verificação noturna automática às 23:55 UTC e seleção às 09:00 UTC.</div></div><button type="button" class="chip ${activeAgentId==='ALL'?'on':''}" data-ag="ALL">Ver todos</button></div>
-  ${board}${detailHtml}
+  return`<div class="row" style="margin:0 0 12px">
+    <div><h3 style="margin:0;font-size:18px">🤖 Centro Multi-Agente</h3><div class="m">5 estratégias autónomas com banca própria (100€ cada). Verificação noturna no GitHub às 23:55 UTC ou simulação instantânea aqui.</div></div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap">
+      <button type="button" class="btn-sim" data-a="simallag">⚡ Simular Dia dos 5 &amp; Aprender</button>
+      <button type="button" class="chip ${activeAgentId==='ALL'?'on':''}" data-ag="ALL">Ver todos</button>
+    </div>
+  </div>
+  ${simBanner}${board}${spotlightHtml}${detailHtml}
   <div class="toolbar">${[['ALL','Todas'],['PENDING','⏳ Em jogo'],['GREEN','🟢 Green'],['RED','🔴 Red']].map(([k,t])=>`<button type="button" class="chip ${simFlt===k?'on':''}" data-sf="${k}">${t}</button>`).join('')}</div>
   ${itemCards||'<div class="card"><p class="m" style="margin:0">Sem apostas neste filtro ainda.</p></div>'}`;
 }
@@ -926,12 +1528,86 @@ function renderEV(){
 
 function renderBanca(){
   const g=k=>[...new Set(bank.bets.map(b=>b[k]))].map(v=>`<div class="m"><b>${clean(v)}</b>: ${stats(bank.bets.filter(b=>b[k]==v))}</div>`).join('');
+  const settled=bank.bets.filter(b=>b.r!=null);
+  let run=bank.start;const eq=[run];settled.forEach(b=>{run+=b.r?b.s*(b.o-1):-b.s;eq.push(+run.toFixed(2))});
+  const maxE=Math.max(bank.start+1,...eq),minE=Math.min(bank.start-1,...eq);
+  const sparkHtml=eq.length>1?`<div class="m" style="margin-top:8px"><b>Evolução da banca</b></div><div class="spark">${eq.slice(-24).map((v,i)=>`<i style="height:${maxE>minE?15+85*(v-minE)/(maxE-minE):60}%" title="#${i}: ${v.toFixed(2)}€"></i>`).join('')}</div>`:'';
+
+  const calcs=`<div class="calc-grid">
+    <div class="card" style="margin-top:0;--s:var(--g)">
+      <div class="row" style="margin-top:0"><b>📐 Calculadora Kelly &amp; +EV</b><span class="lg-tag">Gestão de risco</span></div>
+      <div class="calc-row">
+        <label>Odd decimal<input id="kc-odd" type="number" step="0.01" min="1.01" value="2.10"></label>
+        <label>Prob. estimada (%)<input id="kc-prob" type="number" step="0.5" min="1" max="99" value="52"></label>
+        <label>Banca (€)<input id="kc-bank" type="number" step="1" min="1" value="${cash().toFixed(2)}"></label>
+        <label>Fração Kelly
+          <select id="kc-frac">
+            <option value="0.25" selected>¼ Kelly (Conservador)</option>
+            <option value="0.5">½ Kelly (Moderado)</option>
+            <option value="1">Full Kelly (Agressivo)</option>
+          </select>
+        </label>
+      </div>
+      <div class="calc-out" id="kc-out"></div>
+    </div>
+    <div class="card" style="margin-top:0;--s:var(--acc2)">
+      <div class="row" style="margin-top:0"><b>⚖️ Calculadora Surebet / Hedge</b><span class="lg-tag">Arbitragem</span></div>
+      <div class="calc-row">
+        <label>Odd Lado 1<input id="sb-o1" type="number" step="0.01" min="1.01" value="2.15"></label>
+        <label>Odd Lado 2<input id="sb-o2" type="number" step="0.01" min="1.01" value="2.05"></label>
+      </div>
+      <div class="calc-row" style="grid-template-columns:1fr">
+        <label>Investimento total (€)<input id="sb-tot" type="number" step="1" min="1" value="100"></label>
+      </div>
+      <div class="calc-out" id="sb-out"></div>
+    </div>
+  </div>`;
+
   return`<div class="card" style="margin-top:0;--s:var(--warn)">
     <div class="row" style="margin-top:0"><b>💰 A Minha Banca</b><span class="odd-chip">${cash().toFixed(2)}€</span></div>
-    <div class="m">${stats(bank.bets)}</div>${g('type')}${g('sport')}
-    <div class="act-row"><button type="button" data-a="exp">⬇️ Exportar JSON</button><label style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;background:var(--card2)">⬆️ Importar<input type="file" id="imp" accept=".json" style="display:none"></label></div>
+    <div class="m">Banca inicial: <b>${(+bank.start||100).toFixed(2)}€</b> · ${stats(bank.bets)}</div>${g('type')}${g('sport')}${sparkHtml}
+    <div class="act-row"><button type="button" data-a="editbank">✏️ Banca inicial</button><button type="button" data-a="exp">⬇️ Exportar JSON</button><label style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;background:var(--card2)">⬆️ Importar<input type="file" id="imp" accept=".json" style="display:none"></label></div>
   </div>
-  ${bank.bets.map((b,i)=>`<div class="card ${b.r===1?'res-GREEN':b.r===0?'res-RED':'res-PENDING'}"><div class="row" style="margin-top:0"><b>${clean(b.mkt)}</b><span class="badge ${b.r===1?'b-ok':b.r===0?'b-bad':'b-pend'}">${b.r==null?'Pendente':b.r?'🟢 Ganha':'🔴 Perdida'}</span></div><div class="m">${b.s}€ @${b.o} · ${clean(b.type)} · ${clean(b.sport)}</div><div class="act-row"><button type="button" data-w="${i},1">🟢 Ganha</button><button type="button" data-w="${i},0">🔴 Perdida</button></div></div>`).join('')||'<div class="card"><p class="m" style="margin:0">Ainda não registaste apostas pessoais. Usa o boletim flutuante para registar.</p></div>'}`;
+  ${calcs}
+  ${bank.bets.map((b,i)=>`<div class="card ${b.r===1?'res-GREEN':b.r===0?'res-RED':'res-PENDING'}"><div class="row" style="margin-top:0"><b>${clean(b.mkt)}</b><span class="badge ${b.r===1?'b-ok':b.r===0?'b-bad':'b-pend'}">${b.r==null?'Pendente':b.r?'🟢 Ganha':'🔴 Perdida'}</span></div><div class="m">${b.s}€ @${b.o} · ${clean(b.type)} · ${clean(b.sport)}</div><div class="act-row"><button type="button" data-w="${i},1">🟢 Ganha</button><button type="button" data-w="${i},0">🔴 Perdida</button><button type="button" class="icon-btn" data-delbet="${i}" title="Apagar aposta">🗑️</button></div></div>`).join('')||'<div class="card"><p class="m" style="margin:0">Ainda não registaste apostas pessoais. Usa o boletim flutuante para registar.</p></div>'}`;
+}
+
+function updateCalculators(){
+  const kcOut=$('kc-out');
+  if(kcOut){
+    const calc=()=>{
+      const o=Math.max(1.01,+$('kc-odd').value||1.01);
+      const p=clamp((+$('kc-prob').value||0)/100,0.01,0.99);
+      const bk=Math.max(1,+$('kc-bank').value||100);
+      const f=+$('kc-frac').value||0.25;
+      const evV=p*o-1, fair=1/p;
+      const kPct=evV>0?Math.min(0.25,((p*o-1)/(o-1))*f):0;
+      const stk=bk*kPct, expP=stk*evV;
+      kcOut.innerHTML=`<div class="row" style="margin:0"><span>Odd justa: <b>@${fair.toFixed(2)}</b></span><span class="badge ${evV>0?'b-ok':'b-bad'}">${evV>0?'+EV':'Sem valor'} ${sgn(evV)}</span></div>
+        <div>Stake recomendada: <b>${stk.toFixed(2)}€</b> <span class="m">(${(kPct*100).toFixed(2)}% da banca)</span></div>
+        <div class="m">Lucro médio esperado: <b style="color:${expP>0?'var(--g)':'var(--mut)'}">${expP>=0?'+':''}${expP.toFixed(2)}€</b></div>`;
+    };
+    ['kc-odd','kc-prob','kc-bank','kc-frac'].forEach(id=>{const el=$(id);if(el){el.oninput=calc;el.onchange=calc}});
+    calc();
+  }
+  const sbOut=$('sb-out');
+  if(sbOut){
+    const calc=()=>{
+      const o1=Math.max(1.01,+$('sb-o1').value||1.01);
+      const o2=Math.max(1.01,+$('sb-o2').value||1.01);
+      const tot=Math.max(1,+$('sb-tot').value||100);
+      const inv=1/o1+1/o2;
+      const edge=1/inv-1;
+      const s1=tot*(1/o1)/inv, s2=tot-s1;
+      const ret=s1*o1, profit=ret-tot;
+      const isArb=inv<1;
+      sbOut.innerHTML=`<div class="row" style="margin:0"><span class="badge ${isArb?'b-ok':'b-bad'}">${isArb?`🟢 SUREBET +${(edge*100).toFixed(2)}%`:`⚠️ Margem casa ${((inv-1)*100).toFixed(2)}%`}</span><span class="m">Retorno: <b>${ret.toFixed(2)}€</b></span></div>
+        <div>Lado 1 (@${o1.toFixed(2)}): <b>${s1.toFixed(2)}€</b> · Lado 2 (@${o2.toFixed(2)}): <b>${s2.toFixed(2)}€</b></div>
+        <div class="m">Resultado garantido: <b style="color:${profit>=0?'var(--g)':'var(--red)'}">${profit>=0?'+':''}${profit.toFixed(2)}€</b></div>`;
+    };
+    ['sb-o1','sb-o2','sb-tot'].forEach(id=>{const el=$(id);if(el){el.oninput=calc;el.onchange=calc}});
+    calc();
+  }
 }
 
 function status(){
@@ -966,6 +1642,7 @@ function render(){
   if(f)f.onchange=async()=>{try{const d=JSON.parse(await f.files[0].text());if(!Array.isArray(d.bets))throw 0;bank={start:+d.start||100,bets:d.bets.map(b=>({s:+b.s,o:+b.o,r:b.r==null?null:+b.r,type:String(b.type),sport:String(b.sport),mkt:String(b.mkt)}))};save();render()}catch(e){alert('Ficheiro inválido.')}};
   const gs=$('gSearch');
   if(gs)gs.oninput=()=>{gQuery=gs.value;const pos=gs.selectionStart;render();const n=$('gSearch');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
+  if(tab==='Banca')updateCalculators();
   renderSlip();
 }
 
@@ -984,10 +1661,15 @@ function xray(id){
 
 // ---------- Eventos Globais ----------
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask]');
+  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg]');
   if(!el)return;
   if(el.tagName==='A')e.preventDefault();
   const d=el.dataset,a=d.a;
+  if(d.simag){simulateAgentCycle(d.simag);return}
+  if(d.genag){generateNewPickForAgent(d.genag);return}
+  if(d.jumpag){activeAgentId=d.jumpag;tab='Agentes';render();return}
+  if(d.delbet!=null){bank.bets.splice(+d.delbet,1);save();render();return}
+  if(d.simleg){const ls=d.simleg.split(',').map(id=>findLeg(id)).filter(Boolean);if(ls.length)openSimulationModal(ls);return}
   if(d.expand){if(expandedGames.has(d.expand))expandedGames.delete(d.expand);else expandedGames.add(d.expand);render();return}
   if(d.remleg){slipSel.delete(d.remleg);render();openSimulationModal();return}
   if(d.swap){const[oldId,newId]=d.swap.split('|');slipSel.delete(oldId);if(findLeg(newId))slipSel.add(newId);render();openSimulationModal();return}
@@ -1017,6 +1699,21 @@ document.addEventListener('click', e => {
   if(a==='close')$('dlg').close();
   if(a==='closesim'){$('simDlg').close();return}
   if(a==='simslip'){const stEl=$('slipStake');if(stEl&&+stEl.value>0)slipStake=+stEl.value;openSimulationModal();return}
+  if(a==='simallag'){simulateAllAgentsCycle();return}
+  if(a==='resetagsim'){resetLocalAgentSim();return}
+  if(a==='gcons'){gCons=!gCons;render();return}
+  if(a==='ginj'){gInj=!gInj;render();return}
+  if(a==='editbank'){const v=+prompt('Nova banca inicial (€)',String(bank.start||100));if(v>0){bank.start=+v.toFixed(2);save();render()}return}
+  if(a==='copyslip'){
+    const cs=[...slipSel].map(id=>findLeg(id)).filter(Boolean);
+    if(!cs.length)return;
+    const o=O(cs),p=P(cs),ce=ev(p,o);
+    const txt=`🎟️ Boletim Prognostik\n`+cs.map(l=>`• ${game(l.e)}: ${l.mkt} @${l.o.toFixed(2)}`).join('\n')+`\n📊 Odd total: @${o.toFixed(2)} | Stake: ${slipStake.toFixed(2)}€ | Retorno: ${(slipStake*o).toFixed(2)}€\n💎 EV estimado: ${sgn(ce)} | Prob.: ${pc(p)}`;
+    if(navigator.clipboard?.writeText){
+      navigator.clipboard.writeText(txt).then(()=>{const b=$('copySlipBtn');if(b){b.textContent='✓ Copiado!';setTimeout(()=>{if($('copySlipBtn'))$('copySlipBtn').textContent='📋 Copiar'},1600)}}).catch(()=>prompt('Copia o texto do boletim:',txt));
+    }else prompt('Copia o texto do boletim:',txt);
+    return;
+  }
   if(a==='gen')gen++;if(a==='ev')onlyEV=!onlyEV;if(a==='risk')noRisk=!noRisk;if(a==='sgm')sgm=!sgm;
   if(a==='gev')gEV=!gEV;if(a==='gval')gByVal=!gByVal;
   if(a==='paste')return parse($('paste').value);
@@ -1377,8 +2074,8 @@ function simulateBetslip(legs, stake){
   return{analyses,totalOdd,winProb,fairOdd,evSim,expectedPnl,risk,kellyRec,sameGame,verdictCls,verdictTitle,verdictSub,suggestions};
 }
 
-function openSimulationModal(){
-  const legs=[...slipSel].map(id=>findLeg(id)).filter(Boolean);
+function openSimulationModal(overrideLegs){
+  const legs=Array.isArray(overrideLegs)&&overrideLegs.length?overrideLegs:[...slipSel].map(id=>findLeg(id)).filter(Boolean);
   const dlg=$('simDlg');
   if(!legs.length){if(dlg.open)dlg.close();return}
   const r=simulateBetslip(legs, slipStake);
@@ -1426,7 +2123,7 @@ function updateAiSub(){
   const realGames=new Set(LEGS.map(l=>l.e)).size;
   $('ai-sub').textContent=geminiKey
     ?`✨ Gemini IA + ${realGames} jogos reais`
-    :`Consultor Quant Local · ${realGames} jogos · ${getAgents().length} agentes`;
+    :`Consultor Quant Local · ${realGames} jogos · ${getActiveAgents().length} agentes`;
 }
 function addChatMsg(role, html){
   const el=document.createElement('div');
@@ -1586,7 +2283,8 @@ function answerAI(raw){
   }
 
   // 4) Agente específico ou ranking geral
-  const agList=getAgents();
+  const agList=getActiveAgents();
+  const simData=getActiveSim();
   const agRegex={
     conservador:/\b(conservador|o conservador)\b/,
     valor:/\b(cacador|cacador de valor|agente valor)\b/,
@@ -1597,7 +2295,7 @@ function answerAI(raw){
   const matchedAgent=agList.find(a=>agRegex[a.id]?.test(q));
   if(matchedAgent){
     const st=matchedAgent.stats||{};
-    const myItems=[...(serverSim.tickets||[]),...(serverSim.picks||[])].filter(x=>(x.agentId||(x.legs?'combinadas':'valor'))===matchedAgent.id);
+    const myItems=[...(simData.tickets||[]),...(simData.picks||[])].filter(x=>(x.agentId||(x.legs?'combinadas':'valor'))===matchedAgent.id);
     const pend=myItems.filter(x=>x.status==='PENDING').slice(0,3);
     const pl=+((matchedAgent.bankCurrent||100)-(matchedAgent.bankStart||100)).toFixed(2);
     return`<b>${matchedAgent.icon} ${clean(matchedAgent.name)}</b><div class="m">${clean(matchedAgent.role)}</div>`+
@@ -1707,8 +2405,8 @@ async function askGemini(userText){
   }:null;
   const slipLegs=[...slipSel].map(id=>findLeg(id)).filter(Boolean).map(l=>({jogo:game(l.e),mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1)}));
   const topEv=LEGS.filter(l=>l.p>=.28&&l.o<=4.2).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,8).map(l=>({jogo:game(l.e),liga:LG[l.e],mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1)}));
-  const agSummary=getAgents().map(a=>({nome:a.name,banca:a.bankCurrent,G:a.stats?.greens||0,R:a.stats?.reds||0,emJogo:a.stats?.pending||0}));
-  const sys=`És o Consultor IA do site Odds Noir. Responde sempre em português europeu, direto, útil e variado (não repitas sempre as mesmas apostas). Usa apenas os dados reais fornecidos em JSON abaixo; se uma equipa/árbitro/dado não estiver presente, diz claramente que não está disponível. Lembra brevemente o risco quando oportuno.\nDados atuais: ${JSON.stringify({jogoFocado:focused,boletimAtual:slipLegs,topValor:topEv,agentes:agSummary,totalJogos:activeEventIds().length})}`;
+  const agSummary=getActiveAgents().map(a=>({nome:a.name,banca:a.bankCurrent,G:a.stats?.greens||0,R:a.stats?.reds||0,emJogo:a.stats?.pending||0}));
+  const sys=`És o Consultor IA do site Prognostik. Responde sempre em português europeu, direto, útil e variado (não repitas sempre as mesmas apostas). Usa apenas os dados reais fornecidos em JSON abaixo; se uma equipa/árbitro/dado não estiver presente, diz claramente que não está disponível. Lembra brevemente o risco quando oportuno.\nDados atuais: ${JSON.stringify({jogoFocado:focused,boletimAtual:slipLegs,topValor:topEv,agentes:agSummary,totalJogos:activeEventIds().length})}`;
   const contents=[...chatState.history.slice(-6).map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.text}]})),{role:'user',parts:[{text:userText}]}];
   const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{
     method:'POST',
@@ -1754,7 +2452,7 @@ function openChatWith(query){
 function resetChat(){
   chatMsgs.innerHTML='';
   chatState.lastEventId=null;chatState.lastSport='';chatState.lastIntent='';chatState.shownKeys.clear();chatState.history=[];
-  addChatMsg('bot',`Olá! Sou o <b>Consultor IA</b> do Odds Noir. Respondo sobre jogos reais, <b>lesões</b>, <b>forma</b>, <b>handicaps</b>, <b>golos/pontos</b>, <b>boletim</b> e os <b>5 agentes</b>.<br><br>Experimenta: <i>"Quais os jogos de hoje?"</i>, o nome de uma equipa (e depois <i>"e as lesões?"</i>), ou <i>"Avalia o meu boletim"</i>.`);
+  addChatMsg('bot',`Olá! Sou o <b>Consultor IA</b> do Prognostik. Respondo sobre jogos reais, <b>lesões</b>, <b>forma</b>, <b>handicaps</b>, <b>golos/pontos</b>, <b>boletim</b> e os <b>5 agentes</b>.<br><br>Experimenta: <i>"Quais os jogos de hoje?"</i>, o nome de uma equipa (e depois <i>"e as lesões?"</i>), ou <i>"Avalia o meu boletim"</i>.`);
 }
 chatFab.onclick=()=>openChatWith('');
 $('ai-close').onclick=()=>{chatBox.hidden=true;chatFab.style.display='inline-flex'};
