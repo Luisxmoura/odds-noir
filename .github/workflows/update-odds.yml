@@ -2,8 +2,15 @@ name: Atualizar Odds
 
 on:
   schedule:
-    - cron: '0 9 * * *'
+    - cron: '0 9 * * *'    # manhã: resultados pendentes + odds + apostas do agente
+    - cron: '55 23 * * *'  # fim do dia: resultados, banca e aprendizagem do agente
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'full = odds + novas apostas | settle = só verificar resultados e banca'
+        type: choice
+        options: [full, settle]
+        default: full
 
 permissions:
   contents: write
@@ -27,24 +34,33 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Recolher odds reais da The Odds API
+      - name: Definir modo
+        id: mode
+        run: |
+          if [ "${{ github.event.schedule }}" = "55 23 * * *" ] || [ "${{ github.event.inputs.mode }}" = "settle" ]; then
+            echo "flag=--settle" >> "$GITHUB_OUTPUT"
+          else
+            echo "flag=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resultados, odds e agente
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-        run: node scripts/fetch_odds.mjs
+        run: node scripts/fetch_odds.mjs ${{ steps.mode.outputs.flag }}
 
       - name: Commit, push e reconstruir GitHub Pages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "$(git status --porcelain -- odds.json sim.json)" ]; then
-            echo "Sem alterações em odds.json ou sim.json."
+          if [ -z "$(git status --porcelain -- odds.json sim.json agent.json)" ]; then
+            echo "Sem alterações."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add odds.json sim.json
-          git commit -m "chore: atualizar odds.json e sim.json"
+          git add odds.json sim.json agent.json
+          git commit -m "chore: atualizar odds, apostas simuladas e agente"
           git pull --rebase origin main
           git push origin HEAD:main
 

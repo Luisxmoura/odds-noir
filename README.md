@@ -10,6 +10,9 @@ Protótipo estático de análise e simulação de apostas desportivas (basqueteb
   - Em cada execução, o script `scripts/fetch_odds.mjs` regista apostas simples e combinadas simuladas nos 3 desportos.
   - Nos dias seguintes, consulta os resultados finais reais dos jogos concluídos, classifica cada aposta como **🟢 GREEN** ou **🔴 RED** (com o placar final) e atualiza a banca simulada.
   - Um motor de calibração estatística online (regressão logística no espaço log-odds + shrinkage Bayesiano por desporto, mercado e faixa de odd, monitorizado por **Brier Score**) aprende com os acertos e erros passados para ajustar automaticamente as probabilidades e a confiança das previsões seguintes.
+- **Ciclo diário do agente (`scripts/agent.mjs`, `agent.json`):**
+  - **09:00 UTC:** recolhe odds e o agente escolhe as apostas simuladas do dia (até 3 por desporto + 1 dupla), usando a sua estratégia atual.
+  - **23:55 UTC:** verifica os resultados finais, marca cada aposta como GREEN/RED, atualiza a banca simulada e o agente escreve o diário com lições e ajustes (pesos por segmento, EV/probabilidade mínimos e stake).
 - **Modo demonstração e fallback manual:** o botão **Ver demo** e o painel **Definições e odds ao vivo** mantêm-se disponíveis como fallback.
 
 ## Configuração do secret `ODDS_API_KEY`
