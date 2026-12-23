@@ -365,15 +365,18 @@ function subsets(a,k,f=0,c=[],r=[]){if(c.length==k){r.push(c);return r}for(let i
 const P=c=>c.reduce((s,l)=>s*l.p,1),O=c=>c.reduce((s,l)=>s*l.o,1);
 function five(){
   const base=LEGS.filter(l=>(!onlyEV||ev(l.p,l.o)>0)&&(!noRisk||!l.flag)),used=new Set;
-  const pos=[...base].filter(l=>ev(l.p,l.o)>0).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
-  const multiPool=['B','F','T'].flatMap(s=>base.filter(l=>EV[l.e][0]==s&&l.p>.38).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,7));
-  const riskBase=(pos.length>3?pos:base.filter(l=>l.p>.3)).slice().sort((a,b)=>b.o*b.p**.5-a.o*a.p**.5).slice(0,15);
+  const posAll=[...base].filter(l=>ev(l.p,l.o)>0).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
+  const posReal=posAll.filter(l=>l.p>=.26&&l.o<=4.6);
+  const pos=posReal.length>=4?posReal:posAll;
+  const multiPool=['B','F','T'].flatMap(s=>base.filter(l=>EV[l.e][0]==s&&l.p>.38&&l.o<=3.8).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,7));
+  const riskCand=(pos.length>3?posAll.filter(l=>l.p>=.18&&l.o<=6.5):base.filter(l=>l.p>.28&&l.o<=5.5));
+  const riskBase=(riskCand.length>=4?riskCand:base.filter(l=>l.p>.25)).slice().sort((a,b)=>b.o*b.p**.6-a.o*a.p**.6).slice(0,15);
   return[
     ['Conservadora',base.filter(l=>!l.flag&&l.conf>=58).sort((a,b)=>b.p-a.p).slice(0,10),[2],c=>P(c)],
-    ['Valor (+EV)',pos.slice(0,16),[2,3],c=>ev(P(c),O(c))],
-    ['Basquetebol',base.filter(l=>EV[l.e][0]=='B').sort((a,b)=>b.p*(1+ev(b.p,b.o))-a.p*(1+ev(a.p,a.o))).slice(0,15),[2,3],c=>P(c)*(1+ev(P(c),O(c)))],
+    ['Valor (+EV)',pos.slice(0,15),[2,3],c=>ev(P(c),O(c))*P(c)**.35],
+    ['Basquetebol',base.filter(l=>EV[l.e][0]=='B'&&l.p>=.32).sort((a,b)=>ev(b.p,b.o)+b.p*.4-(ev(a.p,a.o)+a.p*.4)).slice(0,15),[2,3],c=>P(c)*(1+2*ev(P(c),O(c)))],
     ['Multi-desporto',multiPool,[3],c=>new Set(c.map(l=>EV[l.e][0])).size*10+ev(P(c),O(c))],
-    ['Arriscada',riskBase,[4,3],c=>O(c)*P(c)**.5]
+    ['Arriscada',riskBase,[4,3],c=>O(c)*P(c)**.65]
   ].map(([n,pool,ks,score],i)=>{
     const all=ks.flatMap(k=>subsets(pool,k)).sort((a,b)=>score(b)-score(a)).filter(c=>!used.has(c.map(l=>l.id).sort().join()));
     const c=all.length?all[gen%all.length]:null;if(c)used.add(c.map(l=>l.id).sort().join());return{n,c,i}
