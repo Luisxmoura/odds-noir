@@ -1,9 +1,11 @@
-// Cloudflare Worker — Proxy seguro para Gemini 2.5 Flash (sem expor a chave no GitHub Pages)
-// Deploy gratuito em https://workers.cloudflare.com (100 000 req/dia no plano free)
-// Secret obrigatório: GEMINI_API_KEY
+// Cloudflare Worker — Consultor IA gratuito sem expor chaves no GitHub Pages
+// Suporta dois motores automaticamente:
+//   1) Se env.GEMINI_API_KEY existir como Secret -> usa Gemini 2.5 Flash
+//   2) Caso contrário -> usa Cloudflare Workers AI (env.AI): Google Gemma 4 26B A4B (fallback Llama 3.1 8B Fast)
 
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+const WORKERS_AI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.1-8b-instruct-fast'];
 const MAX_BODY_BYTES = 24000;
 const RATE_LIMIT_MAX = 20;
 const RATE_LIMIT_WINDOW_MS = 60_000;
@@ -68,6 +70,65 @@ function sanitizeContents(rawContents) {
     .filter(Boolean);
 }
 
+async function runGemini(systemPrompt, contents, apiKey) {
+  const body = {
+    contents,
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 550,
+    },
+  };
+  if (systemPrompt) {
+    body.system_instruction = { parts: [{ text: systemPrompt }] };
+  }
+  const res = await fetch(GEMINI_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': String(apiKey).trim(),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`Gemini HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  if (!text) throw new Error('Gemini devolveu resposta vazia.');
+  return { text, provider: GEMINI_MODEL };
+}
+
+async function runWorkersAI(systemPrompt, contents, aiBinding) {
+  const messages = [];
+  if (systemPrompt) {
+    messages.push({ role: 'system', content: systemPrompt });
+  }
+  for (const m of contents) {
+    messages.push({
+      role: m.role === 'model' ? 'assistant' : 'user',
+      content: m.parts[0].text,
+    });
+  }
+  let lastErr = null;
+  for (const model of WORKERS_AI_MODELS) {
+    try {
+      const out = await aiBinding.run(model, {
+        messages,
+        max_tokens: 550,
+        temperature: 0.7,
+      });
+      const text = out?.response || out?.choices?.[0]?.message?.content || '';
+      if (text && String(text).trim()) {
+        return { text: String(text).trim(), provider: model };
+      }
+      lastErr = new Error(`${model} devolveu resposta vazia`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Workers AI indisponível.');
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
@@ -86,8 +147,8 @@ export default {
       return json({ error: 'Método não permitido. Usa POST.' }, 405, origin);
     }
 
-    if (!env?.GEMINI_API_KEY) {
-      return json({ error: 'Secret GEMINI_API_KEY ainda não configurado neste Worker.' }, 503, origin);
+    if (!env?.GEMINI_API_KEY && !env?.AI) {
+      return json({ error: 'Nenhum motor IA configurado (GEMINI_API_KEY ou binding AI).' }, 503, origin);
     }
 
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -113,41 +174,13 @@ export default {
       return json({ error: 'Mensagem vazia.' }, 400, origin);
     }
 
-    const body = {
-      contents,
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 550,
-      },
-    };
-    if (systemPrompt) {
-      body.system_instruction = { parts: [{ text: systemPrompt }] };
-    }
-
-    let res;
     try {
-      res = await fetch(GEMINI_URL, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': String(env.GEMINI_API_KEY).trim(),
-        },
-        body: JSON.stringify(body),
-      });
-    } catch {
-      return json({ error: 'Falha ao contactar a API Gemini.' }, 502, origin);
+      const result = env.GEMINI_API_KEY
+        ? await runGemini(systemPrompt, contents, env.GEMINI_API_KEY)
+        : await runWorkersAI(systemPrompt, contents, env.AI);
+      return json(result, 200, origin);
+    } catch (e) {
+      return json({ error: e?.message || 'Falha ao contactar o motor IA.' }, 502, origin);
     }
-
-    if (!res.ok) {
-      return json({ error: `Erro Gemini HTTP ${res.status}` }, res.status >= 500 ? 502 : res.status, origin);
-    }
-
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (!text) {
-      return json({ error: 'Gemini devolveu resposta vazia.' }, 502, origin);
-    }
-
-    return json({ text }, 200, origin);
   },
 };

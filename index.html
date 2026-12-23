@@ -2367,7 +2367,7 @@ function openSimulationModal(overrideLegs){
 
 // ---------- Chat Consultor IA (canto inferior direito) ----------
 const chatBox=$('ai-chat'),chatFab=$('ai-fab'),chatMsgs=$('ai-msgs'),chatIn=$('ai-in');
-const DEFAULT_GEMINI_PROXY_URL = '';
+const DEFAULT_GEMINI_PROXY_URL = 'https://prognostik-gemini-proxy.nuvio-iptv-worker.workers.dev';
 let geminiProxyUrl = '';
 let geminiKey = '';
 try{
@@ -2394,7 +2394,7 @@ const STOPWORDS=new Set(['jogo','jogos','odds','odd','qual','quais','sobre','ach
 function updateAiSub(){
   const realGames=new Set(LEGS.map(l=>l.e)).size;
   const inPlayCnt=liveScores.filter(m=>m.state==='in').length;
-  if(activeGeminiProxy()) $('ai-sub').textContent=`✨ Gemini IA ativo (sem chave) · ${realGames} jogos`;
+  if(activeGeminiProxy()) $('ai-sub').textContent=`✨ Google IA ativo (sem chave) · ${realGames} jogos`;
   else if(geminiKey) $('ai-sub').textContent=`✨ Gemini IA (chave pessoal) · ${realGames} jogos`;
   else $('ai-sub').textContent=`Consultor Quant Local · ${realGames} jogos${inPlayCnt?` · ${inPlayCnt} ao vivo`:''}`;
 }
@@ -2678,7 +2678,7 @@ function answerAI(raw){
 
   // 10) Sem correspondência (não despejar sempre as mesmas 3 cartas!)
   const sample=realIds.slice(0,3).map(e=>`<button type="button" data-ask="${clean(game(e))}">${ICO[EV[e][0]]} ${clean(game(e))}</button>`).join(' ');
-  return`Não encontrei <i>"${clean(raw)}"</i> nos jogos ativos neste momento (pode não haver jogo dessa equipa nas próximas jornadas recolhidas).<div class="m" style="margin-top:6px">Jogos disponíveis agora para testar:</div><div class="adv-actions" style="margin-top:4px">${sample}</div><div class="m" style="margin-top:8px">Também podes perguntar <i>"jogos de hoje"</i>, <i>"avalia o meu boletim"</i> ou adicionar uma chave gratuita do <b>Gemini</b> em ⚙️ para conversa livre.</div>`;
+  return`Não encontrei <i>"${clean(raw)}"</i> nos jogos ativos neste momento (pode não haver jogo dessa equipa nas próximas jornadas recolhidas).<div class="m" style="margin-top:6px">Jogos disponíveis agora para testar:</div><div class="adv-actions" style="margin-top:4px">${sample}</div><div class="m" style="margin-top:8px">Também podes perguntar <i>"jogos de hoje"</i>, <i>"resultados ao vivo"</i> ou <i>"avalia o meu boletim"</i>.</div>`;
 }
 
 async function askGemini(userText){

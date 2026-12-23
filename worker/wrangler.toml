@@ -1,3 +1,12 @@
 name = "prognostik-gemini-proxy"
 main = "gemini-proxy.js"
-compatibility_date = "2025-12-01"
+compatibility_date = "2026-12-23"
+
+[ai]
+binding = "AI"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
