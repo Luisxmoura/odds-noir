@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798055684980,
+  "updatedAt": 1798057320294,
   "agents": [
     {
       "id": "conservador",
@@ -45,7 +45,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798055684980,
+          "at": 1798057320294,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -106,7 +106,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798055684980,
+          "at": 1798057320294,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -165,7 +165,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798055684980,
+          "at": 1798057320294,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -224,7 +224,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798055684980,
+          "at": 1798057320294,
           "settled": 1,
           "greens": 0,
           "reds": 1,
@@ -232,7 +232,7 @@
           "pnl": -1,
           "bank": 99,
           "lessons": [
-            "1 resolvidas agora: 0G / 1R (-1.00€).",
+            "Sem apostas liquidadas desde a última verificação.",
             "1/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [
@@ -285,7 +285,7 @@
       "journal": [
         {
           "date": "2026-12-23",
-          "at": 1798055684980,
+          "at": 1798057320294,
           "settled": 0,
           "greens": 0,
           "reds": 0,

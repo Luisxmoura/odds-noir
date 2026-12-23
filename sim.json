@@ -1,55 +1,55 @@
 {
-  "updatedAt": 1798055684980,
+  "updatedAt": 1798057329676,
   "bankStart": 100,
   "bankCurrent": 99,
   "model": {
     "version": 1,
-    "settledCount": 4,
-    "greens": 2,
-    "reds": 2,
+    "settledCount": 8,
+    "greens": 4,
+    "reds": 4,
     "voids": 0,
-    "brierSum": 0.986284,
-    "brierBaseSum": 0.986284,
-    "slope": 1.002,
+    "brierSum": 2.026874,
+    "brierBaseSum": 2.026874,
+    "slope": 0.997,
     "buckets": {
       "sp:B": {
-        "n": 4,
-        "w": 2,
-        "e": 2,
+        "n": 8,
+        "w": 4,
+        "e": 4,
         "pnl": -0.14,
-        "staked": 4,
+        "staked": 8,
         "bias": 0
       },
       "sm:B_totals_under": {
-        "n": 1,
-        "w": 1,
-        "e": 0.5004,
-        "pnl": 0.91,
-        "staked": 1,
-        "bias": 0.2701
+        "n": 2,
+        "w": 2,
+        "e": 1.0095,
+        "pnl": 1.82,
+        "staked": 2,
+        "bias": 0.45
       },
       "od:mid": {
-        "n": 4,
-        "w": 2,
-        "e": 2,
+        "n": 8,
+        "w": 4,
+        "e": 4,
         "pnl": -0.14,
-        "staked": 4,
+        "staked": 8,
         "bias": 0
       },
       "sm:B_totals_over": {
-        "n": 1,
+        "n": 2,
         "w": 0,
-        "e": 0.4996,
-        "pnl": -1,
-        "staked": 1,
-        "bias": -0.2701
+        "e": 0.9905,
+        "pnl": -2,
+        "staked": 2,
+        "bias": -0.45
       },
       "sm:B_h2h": {
-        "n": 2,
-        "w": 1,
-        "e": 1,
-        "pnl": -0.05,
-        "staked": 2,
+        "n": 4,
+        "w": 2,
+        "e": 2,
+        "pnl": 0.04,
+        "staked": 4,
         "bias": 0
       }
     }
