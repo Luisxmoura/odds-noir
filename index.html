@@ -452,6 +452,9 @@ textarea{width:100%;height:105px;margin:8px 0}
     <label class="m">Chave The Odds API (opcional, guardada só no teu browser)
       <input id="key" type="password" placeholder="Chave The Odds API" style="width:100%;margin-top:4px">
     </label>
+    <label class="m">Chave Gemini API — para chat IA livre (opcional, <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>)
+      <input id="gemKey" type="password" placeholder="Chave Gemini API (guardada só no teu browser)" style="width:100%;margin-top:4px">
+    </label>
     <div id="st" class="m" role="status"></div>
     <div class="act-row" style="justify-content:space-between">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1412,20 +1415,57 @@ function openSimulationModal(){
 
 // ---------- Chat Consultor IA (canto inferior direito) ----------
 const chatBox=$('ai-chat'),chatFab=$('ai-fab'),chatMsgs=$('ai-msgs'),chatIn=$('ai-in');
+let geminiKey='';
+try{geminiKey=localStorage.getItem('on_gemini_key')||'';if($('gemKey'))$('gemKey').value=geminiKey}catch(e){}
+if($('gemKey'))$('gemKey').onchange=()=>{geminiKey=$('gemKey').value.trim();try{if(geminiKey)localStorage.setItem('on_gemini_key',geminiKey);else localStorage.removeItem('on_gemini_key')}catch(e){}updateAiSub()};
+
+const chatState={lastEventId:null,lastSport:'',lastIntent:'',shownKeys:new Set(),history:[]};
+const STOPWORDS=new Set(['jogo','jogos','odds','odd','qual','quais','sobre','acha','achas','dica','dicas','vale','pena','apostar','aposta','apostas','melhor','melhores','para','com','contra','hoje','amanha','que','uma','uns','umas','dos','das','nos','nas','por','este','esta','esse','essa','mais','menos','como','onde','quem','quando','tem','tens','podes','pode','quero','ver','dame','diz','fala','mostra','analisa','analise','explica','meu','minha','este','isso','aqui','agora','algum','alguma','tudo','nada','outro','outra','outros','outras','sera','esta','vao','vai','faz','fazer','boletim','bilhete']);
+
+function updateAiSub(){
+  const realGames=new Set(LEGS.map(l=>l.e)).size;
+  $('ai-sub').textContent=geminiKey
+    ?`✨ Gemini IA + ${realGames} jogos reais`
+    :`Consultor Quant Local · ${realGames} jogos · ${getAgents().length} agentes`;
+}
 function addChatMsg(role, html){
   const el=document.createElement('div');
   el.className='msg '+role;
   el.innerHTML=html;
   chatMsgs.appendChild(el);
   chatMsgs.scrollTop=chatMsgs.scrollHeight;
+  return el;
 }
+function activeEventIds(){return [...new Set(LEGS.map(l=>l.e))]}
+function allLegsForEvent(e){return [...LEGS.filter(l=>l.e===e),...(EXTRA_LEGS[e]||[])]}
+
+function findMatchedEvents(q){
+  const rawTokens=q.split(' ').filter(t=>t.length>=3&&!STOPWORDS.has(t));
+  if(!rawTokens.length)return[];
+  const ids=activeEventIds();
+  return ids.map(e=>{
+    const hay=norm(game(e));
+    const words=hay.split(' ').filter(Boolean);
+    let score=0;
+    for(const t of rawTokens){
+      if(hay.includes(t))score+=2;
+      else{
+        let bestW=0;
+        for(const w of words){const s=jw(t,w);if(s>bestW)bestW=s}
+        if(bestW>=0.87)score+=bestW*1.6;
+      }
+    }
+    return{e,score};
+  }).filter(x=>x.score>=1.6).sort((a,b)=>b.score-a.score).slice(0,2);
+}
+
 function legAdviceCard(l){
   const eVal=ev(l.p,l.o),votes=agentVotesForLeg(l);
-  const verdict = eVal>0
-    ? `<span class="badge b-ok">Apostar simples · EV ${sgn(eVal)} · ${(kelly(l.p,l.o,.25,.03)*cash()).toFixed(2)}€</span>`
-    : eVal>=-.03 && l.p>=.55
-      ? `<span class="badge b-fair">Boa para dupla segura (${sgn(eVal)})</span>`
-      : `<span class="badge b-bad">Evitar (margem ${sgn(eVal)})</span>`;
+  const verdict=eVal>0
+    ?`<span class="badge b-ok">Apostar simples · EV ${sgn(eVal)} · ${(kelly(l.p,l.o,.25,.03)*cash()).toFixed(2)}€</span>`
+    :eVal>=-.035&&l.p>=.52
+      ?`<span class="badge b-fair">Boa para dupla segura (${sgn(eVal)})</span>`
+      :`<span class="badge b-bad">Evitar (margem ${sgn(eVal)})</span>`;
   return`<div class="adv-box">
     <div style="display:flex;justify-content:space-between;gap:6px"><b>${clean(l.mkt)}</b><span class="odd-chip">@${l.o.toFixed(2)}</span></div>
     <div class="m">${ICO[EV[l.e][0]]} ${clean(game(l.e))} · Prob. <b>${pc(l.p)}</b></div>
@@ -1434,81 +1474,278 @@ function legAdviceCard(l){
     <div class="adv-actions"><button type="button" data-o="${l.id}">${slipSel.has(l.id)?'✓ No boletim':'+ Boletim'}</button><button type="button" data-x="${l.id}">🔍 Raio-X</button></div>
   </div>`;
 }
+
+function answerEventSubIntent(e, q, isFollowUp){
+  const ctx=matchContext[e], sp=EV[e][0], allLs=allLegsForEvent(e);
+  const head=`<div><b>${ICO[sp]} ${clean(game(e))}</b><div class="m">${clean(LG[e]||'')} · ${whenShort(TM[e])}</div></div>`;
+
+  // Sub-intenção: Lesões / baixas
+  if(/\b(lesao|lesoes|lesionado|lesionados|baixa|baixas|ausencia|ausencias|medico|out|desfalque|desfalques)\b/.test(q)){
+    if(!ctx)return head+`<div class="adv-box"><div class="m">Ainda não tenho boletim médico ESPN para este jogo/competição.</div></div>`;
+    const fmt=t=>{
+      const list=t?.injuries||[];
+      if(!list.length)return`<div class="m" style="color:var(--g)">Sem baixas reportadas na ESPN.</div>`;
+      return list.map(j=>`<div class="inj-item"><span>${clean(j.name)}</span><span class="badge b-bad" style="padding:1px 6px;font-size:10px">${clean(j.status)}</span></div>`).join('');
+    };
+    const hi=(ctx.home?.injuries||[]).length, ai=(ctx.away?.injuries||[]).length;
+    const tip=hi>ai+1?`⚠️ <b>${clean(EV[e][1])}</b> tem mais baixas (${hi} vs ${ai}) — cuidado antes de apoiar a equipa da casa.`:ai>hi+1?`⚠️ <b>${clean(EV[e][2])}</b> tem mais baixas (${ai} vs ${hi}) — pode favorecer <b>${clean(EV[e][1])}</b>.`:`Sem desequilíbrio grave reportado em lesões.`;
+    return head+`<div class="adv-box"><b>🏠 ${clean(EV[e][1])} (${hi})</b>${fmt(ctx.home)}</div><div class="adv-box"><b>✈️ ${clean(EV[e][2])} (${ai})</b>${fmt(ctx.away)}</div><div class="m" style="margin-top:6px">${tip}</div>`;
+  }
+
+  // Sub-intenção: Forma recente / últimos jogos / médias
+  if(/\b(forma|ultimos|ultimo|passado|passados|registo|media|medias|estatistica|estatisticas|desempenho)\b/.test(q)){
+    if(!ctx)return head+`<div class="adv-box"><div class="m">Sem dados de forma recente ESPN para esta competição.</div></div>`;
+    const box=(name,t,isH)=>`<div class="adv-box"><b>${isH?'🏠':'✈️'} ${clean(name)}</b><div class="m">Registo: <b>${clean(t?.record||'—')}</b>${t?.splitRec?` · ${isH?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}</div>${t?.form?renderFormBadges(t.form):''}${t?.last5?.length?`<div class="m">Últimos: ${t.last5.map(clean).join(' · ')}</div>`:`<div class="m">Série de placares não disponível na ESPN.</div>`}${t?.avgF!=null?`<div class="m">Média U5: <b>${t.avgF}</b> marcados / <b>${t.avgA}</b> sofridos</div>`:''}</div>`;
+    return head+box(EV[e][1],ctx.home,true)+box(EV[e][2],ctx.away,false);
+  }
+
+  // Sub-intenção: Árbitro / estádio
+  if(/\b(arbitro|arbitros|juiz|estadio|local|recinto|pavilhao|arena|onde joga|onde e)\b/.test(q)){
+    return head+`<div class="adv-box"><div>🏟️ <b>Local:</b> ${clean(ctx?.venue||'Não divulgado')}</div><div>⚖️ <b>Árbitro:</b> ${clean(ctx?.referee||'Ainda não divulgado pela liga')}</div></div>`;
+  }
+
+  // Sub-intenção: Golos / Pontos / Over / Under / BTTS
+  if(/\b(golo|golos|ponto|pontos|over|under|btts|ambas|totais|total|linhas)\b/.test(q)){
+    const tLs=allLs.filter(l=>l.g==='totals'||l.g==='goals_m'||l.g==='totals_t').sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
+    if(!tLs.length)return head+`<div class="m" style="margin-top:6px">Não há mercados de totais publicados para este jogo.</div>`;
+    return head+`<div class="m" style="margin:4px 0">📊 <b>Mercados de Totais / Golos / Pontos</b> neste jogo:</div>`+tLs.slice(0,4).map(legAdviceCard).join('');
+  }
+
+  // Sub-intenção: Handicap / Spread
+  if(/\b(handicap|spread|spreads|margem|diferenca)\b/.test(q)){
+    const sLs=allLs.filter(l=>l.g==='spreads').sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
+    if(!sLs.length)return head+`<div class="m" style="margin-top:6px">Ainda não há handicaps/spreads disponíveis para este jogo.</div>`;
+    return head+`<div class="m" style="margin:4px 0">📐 <b>Handicaps / Spreads reais</b>:</div>`+sLs.slice(0,4).map(legAdviceCard).join('');
+  }
+
+  // Sub-intenção: Seguro / Hipótese Dupla / DNB
+  if(/\b(seguro|segura|hipotese|1x|x2|dnb|empate anula)\b/.test(q)){
+    const safe=allLs.filter(l=>l.g==='dc'||l.g==='dnb').sort((a,b)=>b.p-a.p);
+    const fallback=allLs.filter(l=>l.p>=.55).sort((a,b)=>b.p-a.p);
+    const pick=safe.length?safe.slice(0,3):fallback.slice(0,3);
+    if(!pick.length)return head+`<div class="m" style="margin-top:6px">Jogo muito equilibrado — sem opções conservadoras claras.</div>`;
+    return head+`<div class="m" style="margin:4px 0">🛡️ <b>Opções mais seguras</b> neste jogo:</div>`+pick.map(legAdviceCard).join('');
+  }
+
+  // Sub-intenção: Comparador de casas (Betclic, Pinnacle, onde apostar)
+  if(/\b(casa|casas|betclic|pinnacle|unibet|betsson|1xbet|betfair|onde apostar|melhor odd)\b/.test(q)){
+    const raw=EVENT_RAW[e];
+    const books=(raw?.bookmakers||[]).map(b=>({t:BKN[b.key]||b.title||b.key,o:b.markets?.find(m=>m.key==='h2h')?.outcomes})).filter(b=>b.o?.length>=2);
+    if(books.length<2)return head+`<div class="m" style="margin-top:6px">Só há 1 casa publicada para este jogo (${clean(books[0]?.t||'—')}).</div>`;
+    const names=books[0].o.map(o=>o.name);
+    const lines=names.map(nm=>{
+      let bestP=0,bestB='';
+      for(const b of books){const q0=b.o.find(x=>x.name===nm);if(q0&&q0.price>bestP){bestP=q0.price;bestB=b.t}}
+      const bc=books.find(b=>/betclic/i.test(b.t))?.o.find(x=>x.name===nm)?.price;
+      const lbl=nm==='Draw'?'Empate':nm;
+      return`<div class="adv-box"><div style="display:flex;justify-content:space-between"><b>${clean(lbl)}</b><span class="odd-chip">@${bestP.toFixed(2)}</span></div><div class="m">Melhor casa: <b>${clean(bestB)}</b>${bc&&!/betclic/i.test(bestB)?` · Betclic @${bc.toFixed(2)}`:''}</div></div>`;
+    }).join('');
+    return head+`<div class="m" style="margin:4px 0">🏦 Comparação entre <b>${books.length} casas</b>:</div>`+lines;
+  }
+
+  // Se foi follow-up sem sub-intenção reconhecida, não repetir a mesma ficha se já estávamos nele
+  const mainLs=LEGS.filter(l=>l.e===e).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
+  const best=mainLs[0]||allLs[0];
+  if(!best)return head+`<div class="m">Sem odds ativas para este jogo.</div>`;
+  const hi=(ctx?.home?.injuries||[]).length, ai=(ctx?.away?.injuries||[]).length;
+  const ctxLine=ctx?`<div class="m" style="margin:4px 0">${ctx.home?.form?`Forma: <b>${ctx.home.form}</b> vs <b>${ctx.away?.form||'—'}</b> · `:''}Baixas: <b>${hi}</b> vs <b>${ai}</b>${ctx.venue?` · ${clean(ctx.venue)}`:''}</div>`:'';
+  const a=analyzeLegFactors(best);
+  return head+ctxLine+
+    `<div class="m" style="margin:4px 0">Melhor ângulo: <b>${clean(best.mkt)} @${best.o.toFixed(2)}</b> (Prob. ajustada <b>${pc(a.pAdj)}</b>, EV <b>${sgn(a.evAdj)}</b>).</div>`+
+    mainLs.slice(0,3).map(legAdviceCard).join('')+
+    `<div class="m" style="margin-top:6px">Podes perguntar: <i>"e as lesões?"</i>, <i>"e forma?"</i>, <i>"e golos/pontos?"</i>, <i>"e handicap?"</i> ou <i>"onde pagar melhor?"</i></div>`;
+}
+
 function answerAI(raw){
   const q=norm(raw);
+  const realIds=activeEventIds();
   if(!LEGS.length)return`Ainda não tenho jogos carregados. Aguarda um segundo ou abre ⚙️ Definições.`;
 
-  // 1) Pergunta sobre agentes / ranking / banca
-  if(/\b(agente|agentes|ranking|banca|diario|estrategia|green|red)\b/.test(q)){
-    const sorted=[...getAgents()].sort((a,b)=>(b.bankCurrent||100)-(a.bankCurrent||100));
-    return`<b>🤖 Estado atual dos 5 agentes:</b>`+sorted.map((ag,i)=>{
+  // 1) Saudações e ajuda
+  if(/^(ola|oi|boas|bom dia|boa tarde|boa noite|hey|hello|ajuda|help|o que fazes|como funcionas)\b/.test(q)){
+    const ex1=realIds[0]?game(realIds[0]).split(' - ')[0]:'Liverpool';
+    const ex2=realIds[1]?game(realIds[1]).split(' - ')[0]:'Celtics';
+    return`Olá! Respondo com base nas <b>odds reais</b>, <b>contexto ESPN</b> (forma e lesões) e nos <b>5 agentes</b>.<br><br>Experimenta perguntar:<br>• <i>"Quais os jogos de hoje?"</i><br>• <i>"${clean(ex1)}"</i> e depois <i>"e as lesões?"</i><br>• <i>"Avalia o meu boletim"</i><br>• <i>"Dá-me uma dupla de futebol"</i><br>• <i>"O que escolheu o Conservador?"</i>`;
+  }
+
+  // 2) Explicação de conceitos
+  if(/\b(o que e ev|o que e valor|o que e kelly|criterio de kelly|clv|brier|margem|sem margem)\b/.test(q)){
+    if(/kelly/.test(q))return`<b>📐 Critério de Kelly:</b> calcula a percentagem ideal da banca para apostar consoante a tua vantagem (EV) e a odd. Usamos <b>¼ Kelly</b> nas simples (e menos nas combinadas) para crescer com segurança e evitar grandes perdas.`;
+    if(/clv/.test(q))return`<b>📈 CLV (Closing Line Value):</b> mede se apanhaste uma odd melhor do que a odd de fecho antes do jogo começar. Bater a linha de fecho de forma consistente é o melhor sinal de lucro no longo prazo.`;
+    if(/brier/.test(q))return`<b>🎯 Brier Score:</b> mede o erro médio das probabilidades previstas face ao resultado real (0 = perfeito). Quanto mais baixo, melhor calibrado está o modelo.`;
+    return`<b>💎 O que é +EV (Valor Esperado Positivo)?</b><br>Existe <b>+EV</b> quando a probabilidade real de um evento (sem margem, via Pinnacle/consenso) é maior do que a probabilidade implícita na odd que encontraste: <code>EV = (Prob × Odd) - 1</code>. Se der positivo, a odd compensa no longo prazo.`;
+  }
+
+  // 3) Avaliar boletim atual
+  if(/\b(meu boletim|este boletim|o boletim|avalia|avaliar|simula|simular|meu bilhete|este bilhete|esta combinada|vale a pena|compensa)\b/.test(q) && !findMatchedEvents(q).length){
+    const legs=[...slipSel].map(id=>findLeg(id)).filter(Boolean);
+    if(!legs.length)return`O teu <b>boletim está vazio</b>. Toca em algumas odds no separador <b>🏟️ Jogos</b> e depois volta a perguntar ou clica em <b>🧪 Simular &amp; Avaliar</b>!`;
+    const r=simulateBetslip(legs, slipStake);
+    const sug=r.suggestions[0]?`<div class="m" style="margin-top:4px">🔧 ${r.suggestions[0].text}</div>`:'';
+    return`<b>${r.verdictTitle}</b><div class="m">${r.verdictSub}</div><div class="adv-box"><div class="m">Odd <b>@${r.totalOdd.toFixed(2)}</b> · Prob. simulada <b>${pc(r.winProb)}</b> · EV <b>${sgn(r.evSim)}</b> · Risco <b>${r.risk}</b></div>${sug}<div class="adv-actions"><button type="button" class="btn-sim" data-a="simslip">🧪 Abrir simulação completa (10 000×)</button></div></div>`;
+  }
+
+  // 4) Agente específico ou ranking geral
+  const agList=getAgents();
+  const agRegex={
+    conservador:/\b(conservador|o conservador)\b/,
+    valor:/\b(cacador|cacador de valor|agente valor)\b/,
+    futebol:/\b(especialista futebol|especialista de futebol|agente futebol)\b/,
+    basket:/\b(especialista basket|especialista de basket|agente basket)\b/,
+    combinadas:/\b(estrategista|estrategista combinadas|agente combinadas)\b/,
+  };
+  const matchedAgent=agList.find(a=>agRegex[a.id]?.test(q));
+  if(matchedAgent){
+    const st=matchedAgent.stats||{};
+    const myItems=[...(serverSim.tickets||[]),...(serverSim.picks||[])].filter(x=>(x.agentId||(x.legs?'combinadas':'valor'))===matchedAgent.id);
+    const pend=myItems.filter(x=>x.status==='PENDING').slice(0,3);
+    const pl=+((matchedAgent.bankCurrent||100)-(matchedAgent.bankStart||100)).toFixed(2);
+    return`<b>${matchedAgent.icon} ${clean(matchedAgent.name)}</b><div class="m">${clean(matchedAgent.role)}</div>`+
+      `<div class="adv-box"><div class="m">Banca: <b>${(+matchedAgent.bankCurrent||100).toFixed(2)}€</b> (${pl>=0?'+':''}${pl.toFixed(2)}€) · <b>${st.greens||0}G / ${st.reds||0}R</b> · ${st.pending||0} em jogo</div><div class="m">Estratégia: Prob. ≥ ${pc(matchedAgent.strategy?.minProb||0)}, EV ≥ ${sgn(matchedAgent.strategy?.minEdge||0)}, Odds ${(+matchedAgent.strategy?.minOdd||1).toFixed(2)}–${(+matchedAgent.strategy?.maxOdd||3).toFixed(2)}</div></div>`+
+      (pend.length?`<div class="m" style="margin-top:6px"><b>Apostas ativas deste agente:</b></div>`+pend.map(x=>`<div class="adv-box"><b>${clean(x.label||x.title)}</b> <span class="odd-chip">@${(+x.odd).toFixed(2)}</span><div class="m">${x.home?clean(x.home+' - '+x.away)+' · ':''}Stake ${(+x.stake).toFixed(2)}€</div></div>`).join(''):`<div class="m" style="margin-top:6px">Este agente ainda não tem apostas ativas hoje.</div>`);
+  }
+  if(/\b(agente|agentes|ranking|banca|diario|estrategia|green|red|lucro|roi)\b/.test(q)){
+    const sorted=[...agList].sort((a,b)=>(b.bankCurrent||100)-(a.bankCurrent||100));
+    return`<b>🤖 Ranking atual dos 5 agentes:</b>`+sorted.map((ag,i)=>{
       const st=ag.stats||{};
       const pl=+((ag.bankCurrent||100)-(ag.bankStart||100)).toFixed(2);
       return`<div class="adv-box"><div style="display:flex;justify-content:space-between"><b>${i+1}. ${ag.icon} ${clean(ag.name)}</b><b style="color:${pl>=0?'var(--g)':'var(--red)'}">${(+ag.bankCurrent||100).toFixed(2)}€</b></div><div class="m">${st.greens||0}G / ${st.reds||0}R · ${st.pending||0} em jogo · ROI ${st.staked?sgn(st.roi||0):'—'}</div></div>`;
-    }).join('')+`<div class="m" style="margin-top:6px">Abre o separador <b>🤖 Agentes</b> para ver o diário e cada aposta simulada.</div>`;
+    }).join('')+`<div class="m" style="margin-top:6px">Pergunta pelo nome de qualquer agente (ex.: <i>"O que escolheu o Especialista Futebol?"</i>).</div>`;
   }
 
-  // 2) Combinada / dupla / segura
-  if(/\b(combinada|dupla|tripla|bilhete|segura|conservador)\b/.test(q)){
-    const pool=LEGS.filter(l=>l.p>=.52&&l.o>=1.18&&l.o<=2.15&&l.refSource!=='Power De-Vig').sort((a,b)=>(b.p*.7+ev(b.p,b.o))-(a.p*.7+ev(a.p,a.o)));
-    const picks=[],used=new Set();
-    const k=q.includes('tripla')?3:2;
-    for(const l of pool){if(used.has(l.e))continue;used.add(l.e);picks.push(l);if(picks.length===k)break}
-    if(picks.length<2)return`Não encontrei jogos suficientes com referência sólida para montar uma combinada equilibrada agora.`;
-    const o=O(picks),p=P(picks),ce=ev(p,o);
-    return`<b>🎯 Sugestão de ${k===3?'Tripla':'Dupla'} Equilibrada</b><div class="m">Odd total <b>@${o.toFixed(2)}</b> · Prob. conjunta <b>${pc(p)}</b> · EV ${sgn(ce)}</div>`+picks.map(legAdviceCard).join('')+`<div class="adv-actions" style="margin-top:6px"><button type="button" class="btn-pri" data-addcombo="${picks.map(x=>x.id)}">+ Adicionar combinada ao boletim</button></div>`;
+  // 5) Gestão de stake / valor em euros
+  const moneyM=raw.match(/(\d+(?:[.,]\d+)?)\s*(?:€|euros?\b|eur\b)/i);
+  if(moneyM || /\b(quanto apostar|qual stake|stake ideal|gerir banca)\b/.test(q)){
+    const bankVal=moneyM?+moneyM[1].replace(',','.'):cash();
+    const target=chatState.lastEventId?LEGS.filter(l=>l.e===chatState.lastEventId).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o))[0]:null;
+    const simp=(bankVal*0.015).toFixed(2), safe=(bankVal*0.02).toFixed(2), comb=(bankVal*0.008).toFixed(2);
+    let extra='';
+    if(target){const ke=kelly(target.p,target.o,.25,.03)*bankVal;extra=`<div class="m" style="margin-top:4px">No último jogo que viste (<b>${clean(target.mkt)}</b>): ${ke>0?`¼ Kelly sugere <b>${ke.toFixed(2)}€</b>.`:'sem valor +EV — recomenda-se evitar ou mínimo.'}</div>`}
+    return`<b>💰 Gestão de Stake para ${bankVal.toFixed(2)}€:</b><div class="adv-box"><div class="m">• Simples de valor (+EV): <b>${simp}€</b> (1.5%)</div><div class="m">• Favorito seguro: <b>${safe}€</b> (2.0%)</div><div class="m">• Combinada (dupla/tripla): <b>${comb}€</b> (0.8%)</div></div>${extra}`;
   }
 
-  // 3) Pesquisa por equipa, jogador ou liga
-  const tokens=q.split(' ').filter(t=>t.length>=3&&!['jogo','odds','odd','qual','quais','sobre','acha','achas','dica','dicas','vale','pena','apostar','melhor','para','com','contra','hoje','amanha','que','uma','uns'].includes(t));
-  const evKeys=Object.keys(EV);
-  let matchedEvents=[];
-  if(tokens.length){
-    matchedEvents=evKeys.map(e=>{
-      const name=norm(game(e)+' '+(LG[e]||''));
-      let score=0;
-      for(const t of tokens){
-        if(name.includes(t))score+=2;
-        else{
-          const bestW=Math.max(...name.split(' ').filter(Boolean).map(w=>jw(t,w)));
-          if(bestW>=.86)score+=bestW;
-        }
-      }
-      return{e,score};
-    }).filter(x=>x.score>=1.6).sort((a,b)=>b.score-a.score).slice(0,2);
-  }
-  if(matchedEvents.length){
-    const parts=matchedEvents.map(({e})=>{
-      const ls=LEGS.filter(l=>l.e===e).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
-      const best=ls[0];
-      const sp=EV[e][0];
-      return`<div><b>${ICO[sp]} ${clean(game(e))}</b><div class="m">${clean(LG[e]||'')} · ${whenShort(TM[e])}</div></div>`+
-        `<div class="m" style="margin:4px 0">Melhor ângulo encontrado: <b>${clean(best.mkt)} @${best.o.toFixed(2)}</b> (${ev(best.p,best.o)>0?`+EV ${sgn(ev(best.p,best.o))}`:`EV ${sgn(ev(best.p,best.o))}`}).</div>`+
-        ls.slice(0,3).map(legAdviceCard).join('');
-    });
-    return parts.join('<hr style="border:0;border-top:1px solid var(--line);margin:10px 0">');
+  // 6) Jogos de hoje / amanhã / agenda
+  if(/\b(hoje|amanha|agenda|proximos|calendario|que jogos|quais jogos|jogos ha)\b/.test(q) && !findMatchedEvents(q).length){
+    const wantTomorrow=q.includes('amanha');
+    const targetDate=new Date(Date.now()+(wantTomorrow?864e5:0));
+    const tStr=targetDate.toISOString().slice(0,10);
+    const list=realIds.filter(e=>{
+      if(!TM[e])return false;
+      const d=new Date(TM[e]);
+      if(wantTomorrow)return d.toISOString().slice(0,10)===tStr;
+      return d.toISOString().slice(0,10)===tStr || (Date.parse(TM[e])-Date.now())<=18*36e5;
+    }).sort((a,b)=>Date.parse(TM[a])-Date.parse(TM[b])).slice(0,6);
+    if(!list.length)return`Não encontrei jogos agendados para <b>${wantTomorrow?'amanhã':'hoje'}</b> nas ligas monitorizadas. Os próximos jogos começam em breve no separador <b>🏟️ Jogos</b>.`;
+    return`<b>📅 Jogos de ${wantTomorrow?'amanhã':'hoje'} (${list.length} destacados):</b>`+list.map(e=>{
+      const best=LEGS.filter(l=>l.e===e).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o))[0];
+      return`<div class="adv-box"><div style="display:flex;justify-content:space-between;gap:6px"><b>${ICO[EV[e][0]]} ${clean(game(e))}</b><span class="m">${whenShort(TM[e])}</span></div><div class="m">${clean(LG[e]||'')} · Melhor odd: <b>${clean(best?.short||best?.mkt||'—')} @${best?.o?.toFixed(2)||'—'}</b></div><div class="adv-actions"><button type="button" data-ask="${clean(game(e))}">✨ Analisar</button></div></div>`;
+    }).join('');
   }
 
-  // 4) Filtro por desporto ou melhores +EV gerais
+  // 7) Jogo/equipa mencionada diretamente OU follow-up sobre o último jogo
+  const matched=findMatchedEvents(q);
+  if(matched.length){
+    chatState.lastEventId=matched[0].e;
+    chatState.lastIntent='event';
+    return matched.map(({e})=>answerEventSubIntent(e,q,false)).join('<hr style="border:0;border-top:1px solid var(--line);margin:10px 0">');
+  }
+  const isSubIntent=/\b(lesao|lesoes|lesionado|baixa|baixas|ausencia|forma|ultimos|passado|registo|media|arbitro|juiz|estadio|local|golo|golos|ponto|pontos|over|under|btts|ambas|handicap|spread|margem|1x|x2|dnb|casa|casas|betclic|pinnacle|onde apostar)\b/.test(q);
+  if(chatState.lastEventId && EV[chatState.lastEventId] && (isSubIntent || /^e\s/.test(q))){
+    return answerEventSubIntent(chatState.lastEventId, q, true);
+  }
+
+  // 8) Combinadas / duplas / triplas (com exclusão de já mostrados)
+  const wantOther=/\b(outro|outra|outros|outras|mais|diferente|muda|proximo|proxima|nova|novo)\b/.test(q);
   let spFilter='';
-  if(/\b(futebol|soccer|liga|epl|premier|la liga|porto|benfica|sporting|real|barcelona|golos)\b/.test(q))spFilter='F';
-  else if(/\b(basket|basquetebol|nba|euroleague|pontos|lakers|celtics)\b/.test(q))spFilter='B';
-  else if(/\b(tenis|tennis|atp|wta|united cup|set|jogos)\b/.test(q))spFilter='T';
+  if(/\b(futebol|soccer|liga|epl|premier|la liga|golos)\b/.test(q))spFilter='F';
+  else if(/\b(basket|basquetebol|nba|euroleague|pontos)\b/.test(q))spFilter='B';
+  else if(/\b(tenis|tennis|atp|wta|united cup)\b/.test(q))spFilter='T';
 
-  const ranked=LEGS
-    .filter(l=>(!spFilter||EV[l.e][0]===spFilter)&&l.p>=.26&&l.o<=4.5)
-    .sort((a,b)=>(ev(b.p,b.o)+b.p*.08)-(ev(a.p,a.o)+a.p*.08))
-    .slice(0,3);
-  if(!ranked.length)return`Não encontrei oportunidades realistas para "${clean(raw)}". Experimenta perguntar pelo nome de uma equipa (ex.: <i>"Real Madrid"</i> ou <i>"Celtics"</i>).`;
-  const title=spFilter?`Melhores opções de ${ICO[spFilter]} ${SP[spFilter]} agora`:`Top 3 oportunidades realistas (+EV / prob. sólida)`;
-  return`<b>💎 ${title}:</b>`+ranked.map(legAdviceCard).join('')+`<div class="m" style="margin-top:6px">Dica: pergunta-me por qualquer equipa ou jogo específico para análise detalhada com voto dos 5 agentes.</div>`;
+  const wantCombo=/\b(combinada|dupla|tripla|quadrupla|multipla|bilhete)\b/.test(q)||(wantOther&&chatState.lastIntent==='combo');
+  if(wantCombo){
+    const sp=spFilter||(wantOther?chatState.lastSport:'');
+    chatState.lastIntent='combo';chatState.lastSport=sp;
+    const k=q.includes('quadrupla')?4:q.includes('tripla')?3:2;
+    const risky=/arriscad|odd alta/.test(q);
+    const basePool=LEGS.filter(l=>(!sp||EV[l.e][0]===sp)&&l.refSource!=='Power De-Vig'&&(risky?(l.p>=.28&&l.o>=1.9&&l.o<=4.2):(l.p>=.50&&l.o>=1.18&&l.o<=2.25)));
+    let fresh=basePool.filter(l=>!chatState.shownKeys.has(l.id));
+    if(fresh.length<k){chatState.shownKeys.clear();fresh=basePool}
+    fresh.sort((a,b)=>(b.p*(risky?.35:.7)+ev(b.p,b.o))-(a.p*(risky?.35:.7)+ev(a.p,a.o)));
+    const picks=[],used=new Set();
+    for(const l of fresh){if(used.has(l.e))continue;used.add(l.e);picks.push(l);chatState.shownKeys.add(l.id);if(picks.length===k)break}
+    if(picks.length<2)return`Não encontrei jogos suficientes${sp?` de ${SP[sp]}`:''} para montar essa combinada agora.`;
+    const o=O(picks),p=P(picks),ce=ev(p,o);
+    return`<b>🎯 ${k===4?'Quádrupla':k===3?'Tripla':'Dupla'} ${risky?'Arriscada':'Equilibrada'}${sp?` de ${SP[sp]}`:''}</b><div class="m">Odd total <b>@${o.toFixed(2)}</b> · Prob. conjunta <b>${pc(p)}</b> · EV ${sgn(ce)}</div>`+picks.map(legAdviceCard).join('')+`<div class="adv-actions" style="margin-top:6px"><button type="button" class="btn-pri" data-addcombo="${picks.map(x=>x.id)}">+ Adicionar ao boletim</button></div>`;
+  }
+
+  // 9) Dicas explícitas (+EV / por desporto / "outras")
+  const wantTips=/\b(melhor|melhores|dica|dicas|sugere|sugestao|sugestoes|valor|ev|oportunidade|apostar|aposta|futebol|basket|basquetebol|nba|euroleague|tenis|tennis)\b/.test(q)||(wantOther&&chatState.lastIntent==='tips');
+  if(wantTips){
+    const sp=spFilter||(wantOther?chatState.lastSport:'');
+    chatState.lastIntent='tips';chatState.lastSport=sp;
+    const basePool=LEGS.filter(l=>(!sp||EV[l.e][0]===sp)&&l.p>=.26&&l.o<=4.5);
+    let fresh=basePool.filter(l=>!chatState.shownKeys.has(l.id));
+    if(!fresh.length){chatState.shownKeys.clear();fresh=basePool}
+    const ranked=fresh.sort((a,b)=>(ev(b.p,b.o)+b.p*.08)-(ev(a.p,a.o)+a.p*.08)).slice(0,3);
+    if(!ranked.length)return`Não encontrei oportunidades para ${sp?SP[sp]:'este filtro'} agora.`;
+    ranked.forEach(l=>chatState.shownKeys.add(l.id));
+    const title=sp?`${wantOther?'Outras ':''}Opções de ${ICO[sp]} ${SP[sp]}`:`${wantOther?'Outras ':'Top 3 '}Oportunidades (+EV / Prob. sólida)`;
+    return`<b>💎 ${title}:</b>`+ranked.map(legAdviceCard).join('')+`<div class="m" style="margin-top:6px">Escreve <i>"outras"</i> para ver opções diferentes, ou pergunta por um jogo específico!</div>`;
+  }
+
+  // 10) Sem correspondência (não despejar sempre as mesmas 3 cartas!)
+  const sample=realIds.slice(0,3).map(e=>`<button type="button" data-ask="${clean(game(e))}">${ICO[EV[e][0]]} ${clean(game(e))}</button>`).join(' ');
+  return`Não encontrei <i>"${clean(raw)}"</i> nos jogos ativos neste momento (pode não haver jogo dessa equipa nas próximas jornadas recolhidas).<div class="m" style="margin-top:6px">Jogos disponíveis agora para testar:</div><div class="adv-actions" style="margin-top:4px">${sample}</div><div class="m" style="margin-top:8px">Também podes perguntar <i>"jogos de hoje"</i>, <i>"avalia o meu boletim"</i> ou adicionar uma chave gratuita do <b>Gemini</b> em ⚙️ para conversa livre.</div>`;
 }
 
-function sendChat(text){
+async function askGemini(userText){
+  const ctxEvId=findMatchedEvents(userText)[0]?.e || chatState.lastEventId;
+  const focused=ctxEvId && EV[ctxEvId] ? {
+    jogo:game(ctxEvId), liga:LG[ctxEvId], data:TM[ctxEvId],
+    contexto:matchContext[ctxEvId]||null,
+    odds:allLegsForEvent(ctxEvId).slice(0,12).map(l=>({mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1),ref:l.refSource}))
+  }:null;
+  const slipLegs=[...slipSel].map(id=>findLeg(id)).filter(Boolean).map(l=>({jogo:game(l.e),mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1)}));
+  const topEv=LEGS.filter(l=>l.p>=.28&&l.o<=4.2).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,8).map(l=>({jogo:game(l.e),liga:LG[l.e],mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1)}));
+  const agSummary=getAgents().map(a=>({nome:a.name,banca:a.bankCurrent,G:a.stats?.greens||0,R:a.stats?.reds||0,emJogo:a.stats?.pending||0}));
+  const sys=`És o Consultor IA do site Odds Noir. Responde sempre em português europeu, direto, útil e variado (não repitas sempre as mesmas apostas). Usa apenas os dados reais fornecidos em JSON abaixo; se uma equipa/árbitro/dado não estiver presente, diz claramente que não está disponível. Lembra brevemente o risco quando oportuno.\nDados atuais: ${JSON.stringify({jogoFocado:focused,boletimAtual:slipLegs,topValor:topEv,agentes:agSummary,totalJogos:activeEventIds().length})}`;
+  const contents=[...chatState.history.slice(-6).map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.text}]})),{role:'user',parts:[{text:userText}]}];
+  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-goog-api-key':geminiKey},
+    body:JSON.stringify({system_instruction:{parts:[{text:sys}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:550}})
+  });
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const data=await res.json();
+  const txt=data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if(!txt)throw new Error('Resposta vazia');
+  return clean(txt).replace(/\*\*(.*?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+}
+
+async function sendChat(text){
   const q=String(text||'').trim();if(!q)return;
   addChatMsg('user',clean(q));
+  chatState.history.push({role:'user',text:q});
   chatIn.value='';
-  setTimeout(()=>addChatMsg('bot',answerAI(q)),120);
+  if(geminiKey){
+    const waitEl=addChatMsg('bot','<span class="m">A pensar com Gemini IA...</span>');
+    try{
+      const reply=await askGemini(q);
+      waitEl.innerHTML=reply;
+      chatState.history.push({role:'model',text:waitEl.textContent.slice(0,500)});
+      chatMsgs.scrollTop=chatMsgs.scrollHeight;
+      return;
+    }catch(err){
+      waitEl.innerHTML=answerAI(q)+`<div class="m" style="margin-top:6px;color:var(--warn)">⚠️ Gemini indisponível (${clean(err.message)}) — respondi em modo local.</div>`;
+      return;
+    }
+  }
+  setTimeout(()=>{
+    const html=answerAI(q);
+    addChatMsg('bot',html);
+    const tmp=document.createElement('div');tmp.innerHTML=html;
+    chatState.history.push({role:'model',text:tmp.textContent.slice(0,400)});
+  },90);
 }
 function openChatWith(query){
   chatBox.hidden=false;chatFab.style.display='none';
@@ -1516,7 +1753,8 @@ function openChatWith(query){
 }
 function resetChat(){
   chatMsgs.innerHTML='';
-  addChatMsg('bot',`Olá! Sou o <b>Consultor IA</b> do Odds Noir. Analiso as odds reais atuais e os votos dos <b>5 agentes autónomos</b>.<br><br>Pergunta-me por uma equipa, jogo ou pede:<br>• <i>"Melhores +EV agora"</i><br>• <i>"Dicas de futebol"</i><br>• <i>"Sugere uma dupla segura"</i>`);
+  chatState.lastEventId=null;chatState.lastSport='';chatState.lastIntent='';chatState.shownKeys.clear();chatState.history=[];
+  addChatMsg('bot',`Olá! Sou o <b>Consultor IA</b> do Odds Noir. Respondo sobre jogos reais, <b>lesões</b>, <b>forma</b>, <b>handicaps</b>, <b>golos/pontos</b>, <b>boletim</b> e os <b>5 agentes</b>.<br><br>Experimenta: <i>"Quais os jogos de hoje?"</i>, o nome de uma equipa (e depois <i>"e as lesões?"</i>), ou <i>"Avalia o meu boletim"</i>.`);
 }
 chatFab.onclick=()=>openChatWith('');
 $('ai-close').onclick=()=>{chatBox.hidden=true;chatFab.style.display='inline-flex'};
@@ -1545,8 +1783,7 @@ Promise.all([
   }
   if(chg){
     build();render();
-    const realGames=new Set(LEGS.map(l=>l.e)).size;
-    $('ai-sub').textContent=`${realGames} jogos · ${Object.keys(ALL_LEGS_BY_ID).length} odds · ${getAgents().length} agentes`;
+    updateAiSub();
   }
 });
 </script>
