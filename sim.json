@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798030433304,
+  "updatedAt": 1798032803487,
   "bankStart": 100,
   "bankCurrent": 100,
   "model": {
@@ -14,6 +14,93 @@
     "buckets": {}
   },
   "picks": [
+    {
+      "id": "sim_1798032803479_doobh",
+      "key": "a38517f74a493b79e407dbf89f0bce7c:h2h:home:",
+      "eventId": "a38517f74a493b79e407dbf89f0bce7c",
+      "sport": "B",
+      "sportKey": "basketball_euroleague",
+      "league": "Basketball Euroleague",
+      "home": "KK Crvena zvezda",
+      "away": "Saski Baskonia",
+      "commenceTime": "2026-12-23T19:00:00Z",
+      "threeWay": false,
+      "market": "h2h",
+      "side": "home",
+      "line": null,
+      "label": "Vencedor KK Crvena zvezda",
+      "odd": 1.31,
+      "bookmaker": "Betfair",
+      "refSource": "Pinnacle",
+      "pBase": 0.7534,
+      "pModel": 0.7534,
+      "ev": -0.0131,
+      "conf": 82,
+      "stake": 1,
+      "createdAt": 1798032803479,
+      "status": "PENDING",
+      "score": null,
+      "settledAt": null,
+      "pnl": 0
+    },
+    {
+      "id": "sim_1798032803479_zefbp",
+      "key": "338167cb668384462a7a143b13009b8f:h2h:away:",
+      "eventId": "338167cb668384462a7a143b13009b8f",
+      "sport": "B",
+      "sportKey": "basketball_nba",
+      "league": "NBA",
+      "home": "Orlando Magic",
+      "away": "Charlotte Hornets",
+      "commenceTime": "2026-12-24T00:10:00Z",
+      "threeWay": false,
+      "market": "h2h",
+      "side": "away",
+      "line": null,
+      "label": "Vencedor Charlotte Hornets",
+      "odd": 2.46,
+      "bookmaker": "Betfair",
+      "refSource": "Pinnacle",
+      "pBase": 0.415,
+      "pModel": 0.415,
+      "ev": 0.0209,
+      "conf": 82,
+      "stake": 1,
+      "createdAt": 1798032803479,
+      "status": "PENDING",
+      "score": null,
+      "settledAt": null,
+      "pnl": 0
+    },
+    {
+      "id": "sim_1798032803479_1ox7y",
+      "key": "869555c0d043b4f1e82dd6bba2a02ee4:h2h:away:",
+      "eventId": "869555c0d043b4f1e82dd6bba2a02ee4",
+      "sport": "B",
+      "sportKey": "basketball_nba",
+      "league": "NBA",
+      "home": "Los Angeles Clippers",
+      "away": "Golden State Warriors",
+      "commenceTime": "2026-12-24T03:40:00Z",
+      "threeWay": false,
+      "market": "h2h",
+      "side": "away",
+      "line": null,
+      "label": "Vencedor Golden State Warriors",
+      "odd": 1.59,
+      "bookmaker": "Betfair",
+      "refSource": "Pinnacle",
+      "pBase": 0.6289,
+      "pModel": 0.6289,
+      "ev": 0,
+      "conf": 82,
+      "stake": 1,
+      "createdAt": 1798032803479,
+      "status": "PENDING",
+      "score": null,
+      "settledAt": null,
+      "pnl": 0
+    },
     {
       "id": "sim_1798030433303_icv67",
       "key": "kambi_1030319018:h2h:away:",
@@ -40,7 +127,8 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     },
     {
       "id": "sim_1798030433303_1enfm",
@@ -68,7 +156,8 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     },
     {
       "id": "sim_1798030433303_ft6ru",
@@ -96,7 +185,8 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     },
     {
       "id": "sim_1798030433303_l4za7",
@@ -124,7 +214,8 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     },
     {
       "id": "sim_1798030433303_to9ht",
@@ -152,7 +243,8 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     },
     {
       "id": "sim_1798030433303_0qdnh",
@@ -180,7 +272,8 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     },
     {
       "id": "sim_1798030433303_c6l67",
@@ -208,7 +301,8 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     },
     {
       "id": "sim_1798030433303_vyyep",
@@ -236,7 +330,8 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     },
     {
       "id": "sim_1798030433303_8zey0",
@@ -264,10 +359,72 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "legacy": true
     }
   ],
   "tickets": [
+    {
+      "id": "tk_1798032803479",
+      "title": "Dupla do Agente",
+      "odd": 2.08,
+      "pModel": 0.4738,
+      "stake": 1,
+      "createdAt": 1798032803479,
+      "status": "PENDING",
+      "settledAt": null,
+      "pnl": 0,
+      "legs": [
+        {
+          "key": "a38517f74a493b79e407dbf89f0bce7c:h2h:home:",
+          "eventId": "a38517f74a493b79e407dbf89f0bce7c",
+          "sport": "B",
+          "sportKey": "basketball_euroleague",
+          "league": "Basketball Euroleague",
+          "home": "KK Crvena zvezda",
+          "away": "Saski Baskonia",
+          "commenceTime": "2026-12-23T19:00:00Z",
+          "threeWay": false,
+          "market": "h2h",
+          "side": "home",
+          "line": null,
+          "label": "Vencedor KK Crvena zvezda",
+          "odd": 1.31,
+          "bookmaker": "Betfair",
+          "refSource": "Pinnacle",
+          "pBase": 0.7534,
+          "pModel": 0.7534,
+          "ev": -0.0131,
+          "conf": 82,
+          "status": "PENDING",
+          "score": null
+        },
+        {
+          "key": "869555c0d043b4f1e82dd6bba2a02ee4:h2h:away:",
+          "eventId": "869555c0d043b4f1e82dd6bba2a02ee4",
+          "sport": "B",
+          "sportKey": "basketball_nba",
+          "league": "NBA",
+          "home": "Los Angeles Clippers",
+          "away": "Golden State Warriors",
+          "commenceTime": "2026-12-24T03:40:00Z",
+          "threeWay": false,
+          "market": "h2h",
+          "side": "away",
+          "line": null,
+          "label": "Vencedor Golden State Warriors",
+          "odd": 1.59,
+          "bookmaker": "Betfair",
+          "refSource": "Pinnacle",
+          "pBase": 0.6289,
+          "pModel": 0.6289,
+          "ev": 0,
+          "conf": 82,
+          "status": "PENDING",
+          "score": null
+        }
+      ]
+    },
     {
       "id": "tk_1798030433303_fstt",
       "sig": "affeb76a197c29ca2f630ff87615cc1b:h2h:home:|ea74062cacb8d0c5b9267b578f2c63db:totals:over:2.5|kambi_1030309836:h2h:home:",
