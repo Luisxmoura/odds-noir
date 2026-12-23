@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { loadAgent, runDailyReview, segWeight } from './agent.mjs';
+import { loadAgents, selectAgentPicks, reviewAllAgents } from './agents.mjs';
 
 // Modos:
 //   node scripts/fetch_odds.mjs           -> manhã: fecha resultados pendentes, recolhe odds e cria apostas do dia
@@ -482,82 +482,41 @@ function extractCandidateLegs(events, model) {
 // Ténis: só torneios com resultados verificáveis (ATP/WTA/United Cup). Exibições e ITF ficam de fora.
 const tennisVerifiable = (c) => c.sport !== 'T' || (/atp|wta|united cup|grand slam|davis|billie/i.test(c.league) && !/exhibition|itf|utr/i.test(c.league));
 
-function addDailySimulations(sim, agent, events) {
+function addDailySimulations(sim, agentsState, events) {
   const today = new Date().toISOString().slice(0, 10);
-  if (sim.picks.some((p) => new Date(p.createdAt).toISOString().slice(0, 10) === today && !p.legacy)) {
-    return { addedPicks: 0, addedTickets: 0, reason: 'As apostas de hoje já foram criadas.' };
-  }
-  const s = agent.strategy;
-  const horizon = Date.now() + 48 * 3600 * 1000; // jogos até 48h -> resultados rápidos para aprender
-  const pendingEvents = new Set(sim.picks.filter((p) => p.status === 'PENDING').map((p) => p.eventId));
-
-  const pool = extractCandidateLegs(events, sim.model).filter(
-    (c) =>
-      Date.parse(c.commenceTime) <= horizon &&
-      c.odd >= s.minOdd &&
-      c.odd <= s.maxOdd &&
-      c.pModel >= s.minProb &&
-      c.ev > s.minEdge &&
-      c.refSource !== 'Power De-Vig' &&
-      !(c.sport === 'T' && c.market === 'totals') &&
-      tennisVerifiable(c) &&
-      !pendingEvents.has(c.eventId)
-  );
-
-  const chosen = [];
-  for (const sp of ['B', 'F', 'T']) {
-    const used = new Set();
-    const ranked = pool
-      .filter((c) => c.sport === sp)
-      .map((c) => ({ ...c, w: segWeight(agent, c), score: (c.ev + 0.1 * c.pModel) * segWeight(agent, c) }))
-      .filter((c) => c.w >= 0.35)
-      .sort((a, b) => b.score - a.score);
-    for (const c of ranked) {
-      if (used.size >= s.picksPerSport) break;
-      if (used.has(c.eventId)) continue;
-      used.add(c.eventId);
-      chosen.push(c);
-    }
-  }
-
+  const candidates = extractCandidateLegs(events, sim.model);
+  let totalPicks = 0;
+  let totalTickets = 0;
   const now = Date.now();
-  for (const c of chosen) {
-    const stake = +Math.max(0.5, Math.round(sim.bankCurrent * s.stakePct * clamp(c.w, 0.5, 1.5) * 2) / 2).toFixed(2);
-    const { w, score, ...clean } = c;
-    sim.picks.unshift({
-      id: `sim_${now}_${Math.random().toString(36).slice(2, 7)}`,
-      ...clean,
-      stake,
-      createdAt: now,
-      status: 'PENDING',
-      score: null,
-      settledAt: null,
-      pnl: 0,
-    });
+  const perAgentLog = [];
+
+  for (const agent of agentsState.agents) {
+    const alreadyToday =
+      sim.picks.some((p) => p.agentId === agent.id && !p.legacy && new Date(p.createdAt).toISOString().slice(0, 10) === today) ||
+      sim.tickets.some((t) => t.agentId === agent.id && !t.legacy && new Date(t.createdAt).toISOString().slice(0, 10) === today);
+    if (alreadyToday) {
+      perAgentLog.push(`${agent.icon} ${agent.name}: já escolheu hoje`);
+      continue;
+    }
+
+    const pendingForAgent = new Set([
+      ...sim.picks.filter((p) => p.status === 'PENDING' && p.agentId === agent.id).map((p) => p.eventId),
+      ...sim.tickets
+        .filter((t) => t.status === 'PENDING' && t.agentId === agent.id)
+        .flatMap((t) => (t.legs || []).map((l) => l.eventId)),
+    ]);
+
+    const { picks, tickets } = selectAgentPicks(agent, candidates, pendingForAgent, now);
+    if (picks.length) sim.picks.unshift(...picks);
+    if (tickets.length) sim.tickets.unshift(...tickets);
+    totalPicks += picks.length;
+    totalTickets += tickets.length;
+    perAgentLog.push(`${agent.icon} ${agent.name}: +${picks.length} simples, +${tickets.length} combinadas`);
   }
 
-  // Uma dupla do agente com as 2 seleções de maior probabilidade de jogos diferentes
-  let addedTickets = 0;
-  const duo = [...chosen].sort((a, b) => b.pModel - a.pModel).slice(0, 2);
-  if (duo.length === 2 && duo[0].eventId !== duo[1].eventId) {
-    const odd = +(duo[0].odd * duo[1].odd).toFixed(2);
-    sim.tickets.unshift({
-      id: `tk_${now}`,
-      title: 'Dupla do Agente',
-      odd,
-      pModel: +(duo[0].pModel * duo[1].pModel).toFixed(4),
-      stake: +Math.max(0.5, Math.round(sim.bankCurrent * s.stakePct)).toFixed(2),
-      createdAt: now,
-      status: 'PENDING',
-      settledAt: null,
-      pnl: 0,
-      legs: duo.map(({ w, score, ...l }) => ({ ...l, status: 'PENDING', score: null })),
-    });
-    addedTickets = 1;
-  }
-  sim.picks = sim.picks.slice(0, 400);
-  sim.tickets = sim.tickets.slice(0, 120);
-  return { addedPicks: chosen.length, addedTickets };
+  sim.picks = sim.picks.slice(0, 500);
+  sim.tickets = sim.tickets.slice(0, 150);
+  return { addedPicks: totalPicks, addedTickets: totalTickets, perAgentLog };
 }
 
 // ---------- Ténis complementar (Unibet/Kambi) ----------
@@ -684,33 +643,47 @@ async function main() {
   requireKey();
   const root = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url));
   const sim = loadSim(root('sim.json'));
-  const agent = loadAgent(root('agent.json'));
+  const agentsState = loadAgents(root('agents.json'));
 
-  // Apostas antigas (antes do agente) ficam marcadas para não bloquearem as novas
-  for (const p of sim.picks) if (!p.createdAt || p.createdAt < Date.parse('2026-12-23T13:30:00Z')) p.legacy = true;
+  // Apostas antigas ficam marcadas; picks válidos sem agentId atribuem-se ao Caçador de Valor
+  for (const p of sim.picks) {
+    if (!p.createdAt || p.createdAt < Date.parse('2026-12-23T13:30:00Z')) p.legacy = true;
+    else if (!p.agentId) p.agentId = 'valor';
+  }
+  for (const tk of sim.tickets) {
+    if (!tk.createdAt || tk.createdAt < Date.parse('2026-12-23T13:30:00Z')) tk.legacy = true;
+    else if (!tk.agentId) tk.agentId = 'combinadas';
+  }
 
-  console.log(`Modo: ${SETTLE_ONLY ? 'FECHO DO DIA (resultados + banca + agente)' : 'MANHÃ (resultados + odds + novas apostas)'}`);
-  // apostas reais liquidadas com um modelo descartável; a aprendizagem vem do registo completo
-  const settled = await settlePendingSimulations({ ...sim, model: { buckets: {} }, get bankCurrent() { return sim.bankCurrent; }, set bankCurrent(v) { sim.bankCurrent = v; } });
+  console.log(`Modo: ${SETTLE_ONLY ? 'FECHO DO DIA (resultados + banca + agentes)' : 'MANHÃ (resultados + odds + 5 agentes)'}`);
+  const settled = await settlePendingSimulations({
+    ...sim,
+    model: { buckets: {} },
+    get bankCurrent() { return sim.bankCurrent; },
+    set bankCurrent(v) { sim.bankCurrent = v; },
+  });
   const shadow = existsSync(root('shadow.json')) ? JSON.parse(readFileSync(root('shadow.json'), 'utf8')) : [];
   await settlePendingSimulations({ picks: shadow, tickets: [], bankCurrent: 0, model: sim.model });
-  console.log(`Resultados: ${settled.length} apostas resolvidas. Banca simulada: ${sim.bankCurrent.toFixed(2)}€`);
-  for (const x of settled) console.log(`  ${x.status.padEnd(5)} ${(x.label || x.title || '').slice(0, 60)} (${x.pnl >= 0 ? '+' : ''}${(+x.pnl).toFixed(2)}€)`);
+  console.log(`Resultados: ${settled.length} apostas resolvidas. Banca global simulada: ${sim.bankCurrent.toFixed(2)}€`);
+  for (const x of settled) console.log(`  [${x.agentId || 'legacy'}] ${x.status.padEnd(5)} ${(x.label || x.title || '').slice(0, 55)} (${x.pnl >= 0 ? '+' : ''}${(+x.pnl).toFixed(2)}€)`);
 
-  const review = runDailyReview(agent, sim, settled);
-  console.log('Agente — lições:');
-  for (const l of review.lessons) console.log(`  • ${l}`);
-  console.log('Agente — ajustes:');
-  for (const c of review.changes) console.log(`  • ${c}`);
+  reviewAllAgents(agentsState, sim, settled);
+  for (const ag of agentsState.agents) {
+    const j = ag.journal[0];
+    console.log(`${ag.icon} ${ag.name} (${ag.bankCurrent.toFixed(2)}€): ${j?.lessons?.[0] || '—'}`);
+  }
 
   if (!SETTLE_ONLY) {
     const events = await fetchOdds();
-    const r = addDailySimulations(sim, agent, events);
-    console.log(
-      r.reason
-        ? `Novas apostas: ${r.reason}`
-        : `Novas apostas do agente: ${r.addedPicks} simples + ${r.addedTickets} dupla.`
-    );
+    const r = addDailySimulations(sim, agentsState, events);
+    console.log(`Novas apostas multi-agente: +${r.addedPicks} simples, +${r.addedTickets} combinadas.`);
+    for (const line of r.perAgentLog) console.log(`  ${line}`);
+    // Atualiza contagem "pending" nos stats após adicionar apostas novas
+    for (const ag of agentsState.agents) {
+      ag.stats.pending =
+        sim.picks.filter((p) => p.status === 'PENDING' && p.agentId === ag.id).length +
+        sim.tickets.filter((t) => t.status === 'PENDING' && t.agentId === ag.id).length;
+    }
     const used = requestsUsed !== null ? Number(requestsUsed) : null;
     const rem = requestsRemaining !== null ? Number(requestsRemaining) : null;
     trackShadow(shadow, extractCandidateLegs(events, sim.model));
@@ -729,7 +702,10 @@ async function main() {
 
   sim.updatedAt = Date.now();
   writeJsonAtomic(root('sim.json'), sim);
-  writeJsonAtomic(root('agent.json'), agent);
+  writeJsonAtomic(root('agents.json'), agentsState);
+  // Mantém agent.json como espelho do agente principal (compatibilidade)
+  const valorAgent = agentsState.agents.find((a) => a.id === 'valor') || agentsState.agents[0];
+  writeJsonAtomic(root('agent.json'), valorAgent);
   writeJsonAtomic(root('shadow.json'), shadow.slice(0, 4000), 0);
   const done = shadow.filter((x) => x.status !== 'PENDING' && x.close);
   if (done.length) console.log(`CLV médio: ${((done.reduce((a, x) => a + x.odd / x.close - 1, 0) / done.length) * 100).toFixed(2)}% em ${done.length} seleções`);
