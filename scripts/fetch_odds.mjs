@@ -423,7 +423,7 @@ function extractCandidateLegs(events, model) {
       const pin = ref.length > 0;
       if (!pin) ref = lineBooks;
       const solo = lineBooks.length === 1;
-      const soloProbs = solo ? powerDevig(mine.o.map((x) => x.price)) : null;
+      const refProbs = ref.map((b) => ({ b, probs: powerDevig(b.o.map((x) => x.price)) }));
 
       mine.o.forEach((o, idx) => {
         let bestPrice = o.price;
@@ -435,13 +435,16 @@ function extractCandidateLegs(events, model) {
             bestBook = b.t;
           }
         }
-        const pBase = solo
-          ? soloProbs[idx]
-          : ref.reduce((s, b) => {
-              const q = b.o.find((x) => x.name === o.name);
-              const inv = b.o.reduce((t, y) => t + 1 / y.price, 0);
-              return s + (q && inv > 0 ? 1 / q.price / inv : 0);
-            }, 0) / ref.length;
+        let pSum = 0;
+        let pCnt = 0;
+        for (const rp of refProbs) {
+          const qi = rp.b.o.findIndex((x) => x.name === o.name);
+          if (qi !== -1 && rp.probs[qi] > 0) {
+            pSum += rp.probs[qi];
+            pCnt += 1;
+          }
+        }
+        const pBase = pCnt ? pSum / pCnt : 0;
         if (!(pBase > 0) || !(bestPrice > 1.02)) return;
 
         let side = 'home';
