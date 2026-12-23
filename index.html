@@ -100,6 +100,7 @@ nav#nav button.on{
   box-shadow:0 4px 14px rgba(99,102,241,.28);border-color:transparent;
 }
 nav#nav button[data-t="Agentes"].on{background:linear-gradient(135deg,#7c3aed,#ec4899);box-shadow:0 4px 14px rgba(168,85,247,.3)}
+nav#nav button[data-t="Ao Vivo"].on{background:linear-gradient(135deg,#e11d48,#f43f5e);box-shadow:0 4px 14px rgba(244,63,94,.34)}
 nav#nav button[data-t="+EV"].on{background:linear-gradient(135deg,#059669,#10b981);box-shadow:0 4px 14px rgba(16,185,129,.28)}
 nav#nav button[data-t="Banca"].on{background:linear-gradient(135deg,#d97706,#f59e0b);box-shadow:0 4px 14px rgba(245,158,11,.28)}
 
@@ -435,6 +436,30 @@ html[data-theme="light"] .agent-spotlight{
   border:1px solid var(--line);font-size:12.5px;display:flex;flex-direction:column;gap:5px;
 }
 
+/* ---------- Resultados ao Vivo (apenas placares) ---------- */
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.82)}}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#f43f5e;box-shadow:0 0 8px rgba(244,63,94,.8);animation:pulseDot 1.3s ease-in-out infinite;vertical-align:middle}
+.live-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:11px}
+.lcard{
+  background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line2);
+  border-radius:var(--radius);padding:13px 15px;display:flex;flex-direction:column;gap:8px;
+  box-shadow:0 4px 16px rgba(0,0,0,.12);
+}
+.lcard.is-live{border-color:var(--red-bd);border-left-color:var(--red);background:linear-gradient(135deg,rgba(244,63,94,.07),var(--card))}
+.lcard.is-post{border-left-color:var(--g)}
+.lcard-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lcard-teams{display:flex;flex-direction:column;gap:5px}
+.lcard-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14.5px;font-weight:600}
+.lcard-row .sc{font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;min-width:34px;text-align:right;color:var(--ink)}
+.lcard-row.win{color:var(--ink);font-weight:700}
+.lcard-row.win .sc{color:var(--g)}
+.lcard-row.lose{color:var(--mut)}
+.lcard-row.lose .sc{color:var(--mut)}
+.lcard-splits{font-size:11px;color:var(--mut);display:flex;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:6px;font-variant-numeric:tabular-nums}
+.live-pill{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums}
+.live-pill.in{background:var(--red-bg);color:var(--red);border:1px solid var(--red-bd)}
+.live-pill.post{background:var(--g-bg);color:var(--g);border:1px solid var(--g-bd)}
+
 @media (max-width:600px){
   .wrap{padding:0 12px}
   .games-grid,.combos-grid,.calc-grid{grid-template-columns:1fr}
@@ -482,6 +507,7 @@ html[data-theme="light"] .agent-spotlight{
   </div>
   <div class="ai-msgs" id="ai-msgs"></div>
   <div class="ai-quick" id="ai-quick">
+    <button type="button" data-q="Resultados ao vivo">📡 Ao Vivo</button>
     <button type="button" data-q="Melhores +EV agora">💎 Melhores +EV</button>
     <button type="button" data-q="Dicas de futebol">⚽ Futebol</button>
     <button type="button" data-q="Dicas de NBA e basket">🏀 Basket</button>
@@ -513,7 +539,10 @@ html[data-theme="light"] .agent-spotlight{
     <label class="m">Chave The Odds API (opcional, guardada só no teu browser)
       <input id="key" type="password" placeholder="Chave The Odds API" style="width:100%;margin-top:4px">
     </label>
-    <label class="m">Chave Gemini API — para chat IA livre (opcional, <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>)
+    <label class="m">Proxy Gemini sem chave (URL do Cloudflare Worker, opcional — ver <code>worker/README.md</code>)
+      <input id="gemProxy" type="url" placeholder="https://prognostik-gemini-proxy....workers.dev" style="width:100%;margin-top:4px">
+    </label>
+    <label class="m">Chave Gemini API pessoal — alternativa ao proxy (opcional, <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>)
       <input id="gemKey" type="password" placeholder="Chave Gemini API (guardada só no teu browser)" style="width:100%;margin-top:4px">
     </label>
     <div id="st" class="m" role="status"></div>
@@ -1142,8 +1171,223 @@ function agentVotesForLeg(l){
 }
 
 // ---------- Interface Principal ----------
-const TABS = ['Jogos','Combinadas','+EV','Agentes','Banca'];
+const TABS = ['Jogos','Ao Vivo','Combinadas','+EV','Agentes','Banca'];
 let tab='Jogos', gSport='', gEV=false, gCons=false, gInj=false, gQuery='', gByVal=false, evFlt='';
+
+// ---------- Resultados ao Vivo (apenas placares via ESPN · 0 créditos API) ----------
+const ESPN_LIVE_LEAGUES = [
+  { path: 'basketball/nba', sport: 'B', league: 'NBA' },
+  { path: 'soccer/por.1', sport: 'F', league: 'Primeira Liga' },
+  { path: 'soccer/eng.1', sport: 'F', league: 'Premier League' },
+  { path: 'soccer/esp.1', sport: 'F', league: 'La Liga' },
+  { path: 'soccer/ita.1', sport: 'F', league: 'Serie A' },
+  { path: 'soccer/ger.1', sport: 'F', league: 'Bundesliga' },
+  { path: 'soccer/fra.1', sport: 'F', league: 'Ligue 1' },
+  { path: 'soccer/uefa.champions', sport: 'F', league: 'Champions League' },
+  { path: 'tennis/atp', sport: 'T', league: 'ATP' },
+  { path: 'tennis/wta', sport: 'T', league: 'WTA' },
+];
+let liveScores = [], liveScoresAt = 0, liveScoresLoading = false;
+let lvState = 'ALL', lvSport = '', lvQuery = '';
+
+function translateLiveStatus(st, clock, period, sport, dateIso) {
+  const state = st?.state || 'pre';
+  const raw = String(st?.shortDetail || st?.description || '').trim();
+  if (state === 'in') {
+    if (/halftime|ht/i.test(raw)) return 'Intervalo';
+    if (sport === 'F') return clock ? String(clock) : raw || 'Ao vivo';
+    if (sport === 'B') return period ? `Q${period}${clock ? ' · ' + clock : ''}` : (raw || 'Ao vivo');
+    if (sport === 'T') return period ? `Set ${period}` : 'Em jogo';
+    return raw || 'Ao vivo';
+  }
+  if (state === 'post') {
+    if (/\bot\b|extra|aet|pen/i.test(raw)) return 'Final (Prol.)';
+    return 'Final';
+  }
+  return dateIso ? whenShort(dateIso) : (raw || 'Agendado');
+}
+
+function parseEspnEvent(ev, meta) {
+  const out = [];
+  const comps = [
+    ...(ev?.competitions || []),
+    ...(ev?.groupings || []).flatMap(g => g?.competitions || []),
+  ];
+  for (const comp of comps) {
+    const cs = comp?.competitors || [];
+    if (cs.length !== 2) continue;
+    const home = cs.find(c => c.homeAway === 'home') || cs[0];
+    const away = cs.find(c => c.homeAway === 'away') || cs[1];
+    const nameOf = c => c?.team?.shortDisplayName || c?.team?.displayName || c?.athlete?.displayName || c?.athlete?.fullName || '';
+    const lsH = (home?.linescores || []).map(x => x?.value ?? x?.displayValue).filter(x => x !== undefined && x !== null && x !== '');
+    const lsA = (away?.linescores || []).map(x => x?.value ?? x?.displayValue).filter(x => x !== undefined && x !== null && x !== '');
+    let hSc = home?.score != null && home.score !== '' ? String(home.score) : '';
+    let aSc = away?.score != null && away.score !== '' ? String(away.score) : '';
+    if (meta.sport === 'T' && (!hSc || !aSc) && lsH.length && lsA.length) {
+      let sh = 0, sa = 0;
+      const n = Math.min(lsH.length, lsA.length);
+      for (let i = 0; i < n; i++) {
+        const vh = +lsH[i], va = +lsA[i];
+        if (vh > va) sh++; else if (va > vh) sa++;
+      }
+      hSc = String(sh); aSc = String(sa);
+    }
+    const st = comp?.status?.type || ev?.status?.type || {};
+    const state = st.state || (st.completed ? 'post' : 'pre');
+    const dateIso = comp?.date || ev?.date || '';
+    const hName = nameOf(home), aName = nameOf(away);
+    if (!hName || !aName) continue;
+    const hWin = typeof home?.winner === 'boolean' ? home.winner : (state === 'post' && hSc !== '' && aSc !== '' && +hSc > +aSc);
+    const aWin = typeof away?.winner === 'boolean' ? away.winner : (state === 'post' && hSc !== '' && aSc !== '' && +aSc > +hSc);
+    out.push({
+      id: `${meta.path}:${comp?.id || ev?.id || hName + '_' + aName}`,
+      sport: meta.sport,
+      league: meta.league,
+      home: hName,
+      away: aName,
+      homeScore: hSc,
+      awayScore: aSc,
+      state,
+      statusText: translateLiveStatus(st, comp?.status?.displayClock, comp?.status?.period, meta.sport, dateIso),
+      date: dateIso,
+      venue: comp?.venue?.fullName || '',
+      lsH,
+      lsA,
+      homeWinner: hWin,
+      awayWinner: aWin,
+    });
+  }
+  return out;
+}
+
+async function fetchLiveScores(manualRefresh = false) {
+  if (liveScoresLoading) return;
+  liveScoresLoading = true;
+  if (manualRefresh && tab === 'Ao Vivo') render();
+  try {
+    const results = await Promise.allSettled(
+      ESPN_LIVE_LEAGUES.map(async meta => {
+        const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${meta.path}/scoreboard`, { cache: 'no-store' });
+        if (!r.ok) return [];
+        const d = await r.json();
+        return (d?.events || []).flatMap(ev => parseEspnEvent(ev, meta));
+      })
+    );
+    const map = new Map();
+    for (const res of results) {
+      if (res.status !== 'fulfilled') continue;
+      for (const m of res.value) map.set(m.id, m);
+    }
+    const order = { in: 0, post: 1, pre: 2 };
+    liveScores = [...map.values()].sort((a, b) => {
+      const oa = order[a.state] ?? 3, ob = order[b.state] ?? 3;
+      if (oa !== ob) return oa - ob;
+      const ta = Date.parse(a.date || 0) || 0, tb = Date.parse(b.date || 0) || 0;
+      return a.state === 'post' ? tb - ta : ta - tb;
+    });
+    liveScoresAt = Date.now();
+  } catch (e) {
+    // manter últimos resultados em memória
+  } finally {
+    liveScoresLoading = false;
+    updateAiSub();
+    if (tab === 'Ao Vivo' || tab === 'Jogos' || tab === 'Agentes') render();
+  }
+}
+
+function teamTokensMatch(a, b, isTennis) {
+  const na = norm(a), nb = norm(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const A = na.split(' ').filter(w => w.length >= 2);
+  const B = nb.split(' ').filter(w => w.length >= 2);
+  if (!A.length || !B.length) return false;
+  if (isTennis) return A.at(-1) === B.at(-1);
+  return A.some(w => w.length >= 4 && B.includes(w)) || B.some(w => w.length >= 4 && A.includes(w));
+}
+
+function findLiveScoreForMatch(home, away, sport) {
+  if (!liveScores.length || !home || !away) return null;
+  const isT = sport === 'T';
+  return liveScores.find(m =>
+    (m.state === 'in' || m.state === 'post') &&
+    (!sport || m.sport === sport) &&
+    ((teamTokensMatch(m.home, home, isT) && teamTokensMatch(m.away, away, isT)) ||
+     (teamTokensMatch(m.home, away, isT) && teamTokensMatch(m.away, home, isT)))
+  ) || null;
+}
+
+function renderAoVivo() {
+  const inCnt = liveScores.filter(m => m.state === 'in').length;
+  const postCnt = liveScores.filter(m => m.state === 'post').length;
+  const preCnt = liveScores.filter(m => m.state === 'pre').length;
+  const updTxt = liveScoresAt ? new Date(liveScoresAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+  const q = norm(lvQuery);
+  const filtered = liveScores.filter(m => {
+    if (lvState !== 'ALL' && m.state !== lvState) return false;
+    if (lvSport && m.sport !== lvSport) return false;
+    if (q && !norm(`${m.home} ${m.away} ${m.league}`).includes(q)) return false;
+    return true;
+  });
+
+  const renderCard = m => {
+    const cls = m.state === 'in' ? 'is-live' : (m.state === 'post' ? 'is-post' : '');
+    const stBadge = m.state === 'in'
+      ? `<span class="badge b-bad"><span class="live-dot"></span> ${clean(m.statusText)}</span>`
+      : m.state === 'post'
+        ? `<span class="badge b-ok">🏁 ${clean(m.statusText)}</span>`
+        : `<span class="badge b-fair">🕒 ${clean(m.statusText)}</span>`;
+    const showScore = m.state !== 'pre' && (m.homeScore !== '' || m.awayScore !== '');
+    const hCls = m.state === 'post' ? (m.homeWinner ? 'win' : 'lose') : '';
+    const aCls = m.state === 'post' ? (m.awayWinner ? 'win' : 'lose') : '';
+    const lblSplit = m.sport === 'B' ? 'Q' : (m.sport === 'T' ? 'S' : 'P');
+    const splitsHtml = (m.lsH.length && m.lsA.length && m.lsH.length === m.lsA.length)
+      ? `<div class="lcard-splits">${m.lsH.map((vh, i) => `<span>${lblSplit}${i + 1}: <b>${clean(vh)}-${clean(m.lsA[i])}</b></span>`).join('')}</div>`
+      : '';
+    return `<article class="lcard ${cls}">
+      <div class="lcard-top">
+        <div class="gcard-meta"><span class="tag ${m.sport}">${ICO[m.sport]} ${SP[m.sport]}</span><span class="lg-tag">${clean(m.league)}</span></div>
+        ${stBadge}
+      </div>
+      <div class="lcard-teams">
+        <div class="lcard-row ${hCls}"><span>${clean(m.home)}</span><span class="sc">${showScore ? clean(m.homeScore || '0') : '—'}</span></div>
+        <div class="lcard-row ${aCls}"><span>${clean(m.away)}</span><span class="sc">${showScore ? clean(m.awayScore || '0') : '—'}</span></div>
+      </div>
+      ${splitsHtml}
+      ${m.venue ? `<div class="m" style="font-size:11px">🏟️ ${clean(m.venue)}</div>` : ''}
+    </article>`;
+  };
+
+  const groups = [
+    ['in', `🔴 Em Direto Agora (${filtered.filter(m => m.state === 'in').length})`],
+    ['post', `✅ Resultados Terminados (${filtered.filter(m => m.state === 'post').length})`],
+    ['pre', `🕒 Próximos Jogos (${filtered.filter(m => m.state === 'pre').length})`],
+  ].filter(([k]) => filtered.some(m => m.state === k));
+
+  const body = groups.length
+    ? groups.map(([k, title]) => `<div class="sec-title">${title}</div><div class="live-grid">${filtered.filter(m => m.state === k).map(renderCard).join('')}</div>`).join('')
+    : `<div class="card"><p class="m" style="margin:0">${liveScoresLoading ? 'A carregar placares ao vivo...' : 'Nenhum jogo encontrado para este filtro.'}</p></div>`;
+
+  return `<div class="row" style="margin:0 0 12px">
+    <div>
+      <h3 style="margin:0;font-size:18px">📡 Resultados ao Vivo</h3>
+      <div class="m"><span style="color:var(--red);font-weight:700">${inCnt} em direto</span> · ${postCnt} terminados · ${preCnt} agendados · Atualizado às <b>${updTxt}</b></div>
+    </div>
+    <button type="button" class="btn-pri" data-a="refreshlive" ${liveScoresLoading ? 'disabled' : ''}>${liveScoresLoading ? '⏳ A atualizar...' : '🔄 Atualizar agora'}</button>
+  </div>
+  <div class="toolbar">
+    ${[['ALL', 'Todos'], ['in', `🔴 Em Direto (${inCnt})`], ['post', `✅ Terminados (${postCnt})`], ['pre', `🕒 Agendados (${preCnt})`]].map(([k, t]) => `<button type="button" class="chip ${lvState === k ? 'on' : ''}" data-lvs="${k}">${t}</button>`).join('')}
+    ${[['', 'Todos desportos'], ['F', '⚽ Futebol'], ['B', '🏀 Basket'], ['T', '🎾 Ténis']].map(([k, t]) => `<button type="button" class="chip ${k ? 'sp-' + k : ''} ${lvSport === k ? 'on' : ''}" data-lvsp="${k}">${t}</button>`).join('')}
+    <input class="search" id="lvSearch" type="search" placeholder="Pesquisar equipa ou liga..." value="${clean(lvQuery)}">
+  </div>
+  ${body}
+  <div class="m" style="margin-top:16px">Apenas resultados e placares em tempo real via ESPN (0 créditos da The Odds API · atualização automática a cada 45s).</div>`;
+}
+
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  if (tab === 'Ao Vivo' || liveScores.some(m => m.state === 'in')) fetchLiveScores(false);
+}, 45000);
 const game = e => EV[e] ? EV[e].slice(1).join(' - ') : e;
 const whenShort = iso => iso ? new Date(iso).toLocaleString('pt-PT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
 function evBadge(p,o){
@@ -1252,9 +1496,11 @@ function renderJogos(){
       const extraCount = (EXTRA_LEGS[e]||[]).length;
       const ctx = matchContext[e];
       const injCnt = (ctx?.home?.injuries?.length||0)+(ctx?.away?.injuries?.length||0);
+      const liveSc = findLiveScoreForMatch(EV[e][1], EV[e][2], sp);
+      const livePillHtml = liveSc ? `<span class="live-pill ${liveSc.state==='in'?'in':'post'}">${liveSc.state==='in'?'<span class="live-dot"></span>':'🏁'} ${clean(liveSc.homeScore)}-${clean(liveSc.awayScore)} · ${clean(liveSc.statusText)}</span>` : '';
       return`<article class="gcard ${sp} ${isExp?'expanded':''}">
         <div class="gcard-top">
-          <div class="gcard-meta"><span class="tag ${sp}">${ICO[sp]}</span><span class="m">${TM[e]?whenShort(TM[e]):'Demo'}</span>${injCnt?`<span class="badge b-bad" style="padding:1px 7px;font-size:10.5px">🚑 ${injCnt}</span>`:''}</div>
+          <div class="gcard-meta"><span class="tag ${sp}">${ICO[sp]}</span><span class="m">${TM[e]?whenShort(TM[e]):'Demo'}</span>${livePillHtml}${injCnt?`<span class="badge b-bad" style="padding:1px 7px;font-size:10.5px">🚑 ${injCnt}</span>`:''}</div>
           <button type="button" class="btn-ai-mini" data-ask="${clean(game(e))}">✨ IA</button>
         </div>
         <div class="gcard-head-click" data-expand="${e}" title="Carrega para ver todas as odds e contexto">
@@ -1499,7 +1745,9 @@ function renderAgentes(){
     if(x.legs){
       return`<div class="card res-${x.status}"><div class="row" style="margin-top:0"><b>🎟️ ${clean(x.title)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} Odd <b>@${(+x.odd).toFixed(2)}</b> · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. ${pc(x.pModel||0)}</div>${x.legs.map(l=>`<div class="leg ${l.sport}"><div><b>${clean(l.label)}</b><div class="m">${ICO[l.sport]||''} ${clean(l.home)} - ${clean(l.away)} · ${whenShort(l.commenceTime)}${l.score?` · 🏁 ${clean(l.score)}`:''}</div></div><span class="odd-chip">@${(+l.odd).toFixed(2)}</span></div>`).join('')}</div>`;
     }
-    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)}</div><div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
+    const lsPick = x.status==='PENDING' ? findLiveScoreForMatch(x.home, x.away, x.sport) : null;
+    const lsPickHtml = lsPick ? `<span class="live-pill ${lsPick.state==='in'?'in':'post'}">${lsPick.state==='in'?'Ao vivo: ':'Final: '}${clean(lsPick.homeScore)}-${clean(lsPick.awayScore)} (${clean(lsPick.statusText)})</span>` : '';
+    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml}</div><div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
   }).join('');
 
   return`<div class="row" style="margin:0 0 12px">
@@ -1629,10 +1877,12 @@ function status(){
 
 function render(){
   status();
-  const icons={Jogos:'🏟️',Combinadas:'🎯','+EV':'💎',Agentes:'🤖',Banca:'💰'};
-  $('nav').innerHTML=TABS.map(t=>`<button type="button" data-t="${t}" class="${t===tab?'on':''}">${icons[t]} ${t}</button>`).join('');
+  const icons={Jogos:'🏟️','Ao Vivo':'📡',Combinadas:'🎯','+EV':'💎',Agentes:'🤖',Banca:'💰'};
+  const inPlayCnt=liveScores.filter(m=>m.state==='in').length;
+  $('nav').innerHTML=TABS.map(t=>`<button type="button" data-t="${t}" class="${t===tab?'on':''}">${icons[t]} ${t}${t==='Ao Vivo'&&inPlayCnt?` <span class="live-dot" style="margin-left:3px"></span><b>${inPlayCnt}</b>`:''}</button>`).join('');
   let h='';
   if(tab==='Jogos')h=renderJogos();
+  else if(tab==='Ao Vivo')h=renderAoVivo();
   else if(tab==='Combinadas')h=renderCombinadas();
   else if(tab==='+EV')h=renderEV();
   else if(tab==='Agentes')h=renderAgentes();
@@ -1642,6 +1892,8 @@ function render(){
   if(f)f.onchange=async()=>{try{const d=JSON.parse(await f.files[0].text());if(!Array.isArray(d.bets))throw 0;bank={start:+d.start||100,bets:d.bets.map(b=>({s:+b.s,o:+b.o,r:b.r==null?null:+b.r,type:String(b.type),sport:String(b.sport),mkt:String(b.mkt)}))};save();render()}catch(e){alert('Ficheiro inválido.')}};
   const gs=$('gSearch');
   if(gs)gs.oninput=()=>{gQuery=gs.value;const pos=gs.selectionStart;render();const n=$('gSearch');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
+  const lvs=$('lvSearch');
+  if(lvs)lvs.oninput=()=>{lvQuery=lvs.value;const pos=lvs.selectionStart;render();const n=$('lvSearch');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
   if(tab==='Banca')updateCalculators();
   renderSlip();
 }
@@ -1661,10 +1913,13 @@ function xray(id){
 
 // ---------- Eventos Globais ----------
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg]');
+  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg],[data-lvs],[data-lvsp]');
   if(!el)return;
   if(el.tagName==='A')e.preventDefault();
   const d=el.dataset,a=d.a;
+  if(d.lvs!=null){lvState=d.lvs;render();return}
+  if(d.lvsp!=null){lvSport=d.lvsp;render();return}
+  if(a==='refreshlive'){fetchLiveScores(true);return}
   if(d.simag){simulateAgentCycle(d.simag);return}
   if(d.genag){generateNewPickForAgent(d.genag);return}
   if(d.jumpag){activeAgentId=d.jumpag;tab='Agentes';render();return}
@@ -2112,18 +2367,36 @@ function openSimulationModal(overrideLegs){
 
 // ---------- Chat Consultor IA (canto inferior direito) ----------
 const chatBox=$('ai-chat'),chatFab=$('ai-fab'),chatMsgs=$('ai-msgs'),chatIn=$('ai-in');
-let geminiKey='';
-try{geminiKey=localStorage.getItem('on_gemini_key')||'';if($('gemKey'))$('gemKey').value=geminiKey}catch(e){}
-if($('gemKey'))$('gemKey').onchange=()=>{geminiKey=$('gemKey').value.trim();try{if(geminiKey)localStorage.setItem('on_gemini_key',geminiKey);else localStorage.removeItem('on_gemini_key')}catch(e){}updateAiSub()};
+const DEFAULT_GEMINI_PROXY_URL = '';
+let geminiProxyUrl = '';
+let geminiKey = '';
+try{
+  geminiProxyUrl = localStorage.getItem('prog_gemini_proxy') || '';
+  if($('gemProxy')) $('gemProxy').value = geminiProxyUrl;
+  geminiKey = localStorage.getItem('on_gemini_key') || '';
+  if($('gemKey')) $('gemKey').value = geminiKey;
+}catch(e){}
+const activeGeminiProxy = () => (geminiProxyUrl || DEFAULT_GEMINI_PROXY_URL || '').trim();
+if($('gemProxy')) $('gemProxy').onchange = () => {
+  geminiProxyUrl = $('gemProxy').value.trim();
+  try{ if(geminiProxyUrl) localStorage.setItem('prog_gemini_proxy', geminiProxyUrl); else localStorage.removeItem('prog_gemini_proxy'); }catch(e){}
+  updateAiSub();
+};
+if($('gemKey')) $('gemKey').onchange = () => {
+  geminiKey = $('gemKey').value.trim();
+  try{ if(geminiKey) localStorage.setItem('on_gemini_key', geminiKey); else localStorage.removeItem('on_gemini_key'); }catch(e){}
+  updateAiSub();
+};
 
 const chatState={lastEventId:null,lastSport:'',lastIntent:'',shownKeys:new Set(),history:[]};
 const STOPWORDS=new Set(['jogo','jogos','odds','odd','qual','quais','sobre','acha','achas','dica','dicas','vale','pena','apostar','aposta','apostas','melhor','melhores','para','com','contra','hoje','amanha','que','uma','uns','umas','dos','das','nos','nas','por','este','esta','esse','essa','mais','menos','como','onde','quem','quando','tem','tens','podes','pode','quero','ver','dame','diz','fala','mostra','analisa','analise','explica','meu','minha','este','isso','aqui','agora','algum','alguma','tudo','nada','outro','outra','outros','outras','sera','esta','vao','vai','faz','fazer','boletim','bilhete']);
 
 function updateAiSub(){
   const realGames=new Set(LEGS.map(l=>l.e)).size;
-  $('ai-sub').textContent=geminiKey
-    ?`✨ Gemini IA + ${realGames} jogos reais`
-    :`Consultor Quant Local · ${realGames} jogos · ${getActiveAgents().length} agentes`;
+  const inPlayCnt=liveScores.filter(m=>m.state==='in').length;
+  if(activeGeminiProxy()) $('ai-sub').textContent=`✨ Gemini IA ativo (sem chave) · ${realGames} jogos`;
+  else if(geminiKey) $('ai-sub').textContent=`✨ Gemini IA (chave pessoal) · ${realGames} jogos`;
+  else $('ai-sub').textContent=`Consultor Quant Local · ${realGames} jogos${inPlayCnt?` · ${inPlayCnt} ao vivo`:''}`;
 }
 function addChatMsg(role, html){
   const el=document.createElement('div');
@@ -2322,7 +2595,19 @@ function answerAI(raw){
     return`<b>💰 Gestão de Stake para ${bankVal.toFixed(2)}€:</b><div class="adv-box"><div class="m">• Simples de valor (+EV): <b>${simp}€</b> (1.5%)</div><div class="m">• Favorito seguro: <b>${safe}€</b> (2.0%)</div><div class="m">• Combinada (dupla/tripla): <b>${comb}€</b> (0.8%)</div></div>${extra}`;
   }
 
-  // 6) Jogos de hoje / amanhã / agenda
+  // 6) Resultados ao vivo / placares finais
+  if(/\b(ao vivo|direto|em direto|resultado|resultados|placar|placares|quanto esta|como esta o jogo|quem esta a ganhar)\b/.test(q)){
+    const tks=q.split(' ').filter(t=>t.length>=4&&!STOPWORDS.has(t)&&!/^(vivo|direto|resultado|resultados|placar|placares|quanto|ganhar)$/.test(t));
+    const hit=tks.length?liveScores.filter(m=>tks.some(t=>norm(m.home+' '+m.away).includes(t))).slice(0,4):[];
+    const list=hit.length?hit:(liveScores.filter(m=>m.state==='in').length?liveScores.filter(m=>m.state==='in').slice(0,6):liveScores.filter(m=>m.state==='post').slice(0,6));
+    if(!list.length)return`Ainda não há placares carregados via ESPN neste momento. <div class="adv-actions" style="margin-top:6px"><button type="button" data-t="Ao Vivo">📡 Abrir Ao Vivo</button></div>`;
+    const isDirect=list.some(m=>m.state==='in');
+    return`<b>📡 ${hit.length?'Resultado(s) encontrado(s)':(isDirect?'Jogos em direto agora':'Últimos resultados terminados')}:</b>`+
+      list.map(m=>`<div class="adv-box"><div style="display:flex;justify-content:space-between;gap:6px"><b>${ICO[m.sport]} ${clean(m.home)} ${m.homeScore||'—'} - ${m.awayScore||'—'} ${clean(m.away)}</b><span class="m">${clean(m.statusText)}</span></div><div class="m">${clean(m.league)}${m.lsH.length?` · ${m.lsH.map((vh,i)=>`${vh}-${m.lsA[i]}`).join(', ')}`:''}</div></div>`).join('')+
+      `<div class="adv-actions" style="margin-top:6px"><button type="button" data-t="Ao Vivo">📡 Abrir separador Ao Vivo</button></div>`;
+  }
+
+  // 7) Jogos de hoje / amanhã / agenda
   if(/\b(hoje|amanha|agenda|proximos|calendario|que jogos|quais jogos|jogos ha)\b/.test(q) && !findMatchedEvents(q).length){
     const wantTomorrow=q.includes('amanha');
     const targetDate=new Date(Date.now()+(wantTomorrow?864e5:0));
@@ -2406,16 +2691,30 @@ async function askGemini(userText){
   const slipLegs=[...slipSel].map(id=>findLeg(id)).filter(Boolean).map(l=>({jogo:game(l.e),mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1)}));
   const topEv=LEGS.filter(l=>l.p>=.28&&l.o<=4.2).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,8).map(l=>({jogo:game(l.e),liga:LG[l.e],mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1)}));
   const agSummary=getActiveAgents().map(a=>({nome:a.name,banca:a.bankCurrent,G:a.stats?.greens||0,R:a.stats?.reds||0,emJogo:a.stats?.pending||0}));
-  const sys=`És o Consultor IA do site Prognostik. Responde sempre em português europeu, direto, útil e variado (não repitas sempre as mesmas apostas). Usa apenas os dados reais fornecidos em JSON abaixo; se uma equipa/árbitro/dado não estiver presente, diz claramente que não está disponível. Lembra brevemente o risco quando oportuno.\nDados atuais: ${JSON.stringify({jogoFocado:focused,boletimAtual:slipLegs,topValor:topEv,agentes:agSummary,totalJogos:activeEventIds().length})}`;
+  const liveSummary=liveScores.filter(m=>m.state==='in'||m.state==='post').slice(0,15).map(m=>({liga:m.league,jogo:`${m.home} vs ${m.away}`,placar:`${m.homeScore}-${m.awayScore}`,estado:m.statusText}));
+  const sys=`És o Consultor IA do site Prognostik. Responde sempre em português europeu, direto, útil e variado (não repitas sempre as mesmas apostas). Usa apenas os dados reais fornecidos em JSON abaixo; se uma equipa/árbitro/dado não estiver presente, diz claramente que não está disponível. Lembra brevemente o risco quando oportuno.\nDados atuais: ${JSON.stringify({jogoFocado:focused,boletimAtual:slipLegs,topValor:topEv,agentes:agSummary,resultadosAoVivo:liveSummary,totalJogos:activeEventIds().length})}`;
   const contents=[...chatState.history.slice(-6).map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.text}]})),{role:'user',parts:[{text:userText}]}];
-  const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','x-goog-api-key':geminiKey},
-    body:JSON.stringify({system_instruction:{parts:[{text:sys}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:550}})
-  });
-  if(!res.ok)throw new Error('HTTP '+res.status);
-  const data=await res.json();
-  const txt=data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  let txt='';
+  const proxy=activeGeminiProxy();
+  if(proxy){
+    const res=await fetch(proxy,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({systemPrompt:sys,contents})
+    });
+    if(!res.ok)throw new Error('Proxy HTTP '+res.status);
+    const data=await res.json();
+    txt=data?.text||'';
+  }else{
+    const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':geminiKey},
+      body:JSON.stringify({system_instruction:{parts:[{text:sys}]},contents,generationConfig:{temperature:0.7,maxOutputTokens:550}})
+    });
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const data=await res.json();
+    txt=data?.candidates?.[0]?.content?.parts?.[0]?.text||'';
+  }
   if(!txt)throw new Error('Resposta vazia');
   return clean(txt).replace(/\*\*(.*?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
 }
@@ -2425,7 +2724,7 @@ async function sendChat(text){
   addChatMsg('user',clean(q));
   chatState.history.push({role:'user',text:q});
   chatIn.value='';
-  if(geminiKey){
+  if(activeGeminiProxy()||geminiKey){
     const waitEl=addChatMsg('bot','<span class="m">A pensar com Gemini IA...</span>');
     try{
       const reply=await askGemini(q);
@@ -2463,6 +2762,7 @@ resetChat();
 
 // ---------- Boot & Auto-fetch ----------
 build();render();
+fetchLiveScores(false);
 Promise.all([
   fetch('./odds.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
   fetch('./sim.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
