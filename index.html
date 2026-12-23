@@ -473,6 +473,25 @@ html[data-theme="light"] .agent-spotlight{
 .win-odd-pill.upset{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-bd)}
 .win-odd-pill.meta{background:rgba(148,163,184,.12);color:var(--ink2);border-color:var(--line);font-weight:600;font-size:11px}
 .pre-odds-ref{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+.sport-tabs{
+  display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:6px;
+  border-radius:14px;background:var(--card);border:1px solid var(--line);
+}
+.sport-tab{
+  flex:1;min-width:118px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:9px 14px;border-radius:10px;border:1px solid transparent;background:transparent;
+  color:var(--ink2);font-weight:700;font-size:13.5px;transition:all .15s ease;
+}
+.sport-tab:hover{background:var(--bg2);color:var(--ink);border-color:var(--line)}
+.sport-tab .st-cnt{
+  padding:1px 7px;border-radius:999px;font-size:11.5px;background:var(--bg2);
+  color:var(--mut);font-variant-numeric:tabular-nums;
+}
+.sport-tab.on{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;box-shadow:0 4px 14px rgba(99,102,241,.28)}
+.sport-tab.sp-F.on{background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;box-shadow:0 4px 14px rgba(34,197,94,.28)}
+.sport-tab.sp-B.on{background:linear-gradient(135deg,#ea580c,#f97316);color:#fff;box-shadow:0 4px 14px rgba(249,115,22,.28)}
+.sport-tab.sp-T.on{background:linear-gradient(135deg,#0284c7,#38bdf8);color:#fff;box-shadow:0 4px 14px rgba(56,189,248,.28)}
+.sport-tab.on .st-cnt{background:rgba(255,255,255,.22);color:#fff}
 
 @media (max-width:600px){
   .wrap{padding:0 12px}
@@ -1206,7 +1225,7 @@ let liveScores = [], liveScoresAt = 0, liveScoresLoading = false;
 let lvSport = '', lvQuery = '';
 let shadowOdds = [];
 const finishedOddsCache = {};
-let finishedOddsLoading = false;
+let finishedOddsLoading = false, pendingOddsReload = false;
 let resSport = '', resUpsets = false, resWithOdds = false, resQuery = '';
 
 function translateLiveStatus(st, clock, period, sport, dateIso) {
@@ -1406,7 +1425,7 @@ async function fetchOneFinishedOdd(m) {
 }
 
 async function loadFinishedOddsForVisible(limit = 24) {
-  if (finishedOddsLoading) return;
+  if (finishedOddsLoading) { pendingOddsReload = true; return; }
   const targets = liveScores
     .filter(m => m.state === 'post' && (!resSport || m.sport === resSport) && !finishedOddsCache[m.id])
     .slice(0, limit);
@@ -1421,6 +1440,10 @@ async function loadFinishedOddsForVisible(limit = 24) {
   } finally {
     finishedOddsLoading = false;
     if (tab === 'Resultados') render();
+    if (pendingOddsReload) {
+      pendingOddsReload = false;
+      loadFinishedOddsForVisible(24);
+    }
   }
 }
 
@@ -1431,15 +1454,27 @@ async function loadSingleFinishedOdd(matchId) {
   if (tab === 'Resultados') render();
 }
 
+function dateKeyDaysAgo(n) {
+  return new Date(Date.now() - n * 864e5).toISOString().slice(0, 10).replaceAll('-', '');
+}
+
 async function fetchLiveScores(manualRefresh = false) {
   if (liveScoresLoading) return;
   liveScoresLoading = true;
   if (manualRefresh && (tab === 'Ao Vivo' || tab === 'Resultados')) render();
   try {
-    const yest = new Date(Date.now() - 864e5).toISOString().slice(0, 10).replaceAll('-', '');
+    const extraFeeds = [
+      { path: 'basketball/nba', sport: 'B', league: 'NBA', days: [1, 2, 3] },
+      { path: 'soccer/eng.1', sport: 'F', league: 'Premier League', days: [2, 3] },
+      { path: 'soccer/por.1', sport: 'F', league: 'Primeira Liga', days: [2, 3] },
+      { path: 'soccer/esp.1', sport: 'F', league: 'La Liga', days: [2, 3] },
+    ];
     const tasks = [
       ...ESPN_LIVE_LEAGUES.map(meta => ({ meta, url: `https://site.api.espn.com/apis/site/v2/sports/${meta.path}/scoreboard` })),
-      { meta: { path: 'basketball/nba', sport: 'B', league: 'NBA' }, url: `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${yest}` },
+      ...extraFeeds.flatMap(f => f.days.map(d => ({
+        meta: { path: f.path, sport: f.sport, league: f.league },
+        url: `https://site.api.espn.com/apis/site/v2/sports/${f.path}/scoreboard?dates=${dateKeyDaysAgo(d)}`,
+      }))),
     ];
     const results = await Promise.allSettled(
       tasks.map(async ({ meta, url }) => {
@@ -1548,8 +1583,26 @@ function renderScoreCard(m, includeWinningOdds = false) {
   </article>`;
 }
 
+function renderSportTabs(activeSp, attrName, counts) {
+  const items = [
+    ['', '🌐 Todos', counts.all],
+    ['F', '⚽ Futebol', counts.F],
+    ['B', '🏀 Basquetebol', counts.B],
+    ['T', '🎾 Ténis', counts.T],
+  ];
+  return `<div class="sport-tabs" role="tablist">${items.map(([k, lbl, cnt]) =>
+    `<button type="button" class="sport-tab ${k ? 'sp-' + k : ''} ${activeSp === k ? 'on' : ''}" ${attrName}="${k}">${lbl}<span class="st-cnt">${cnt}</span></button>`
+  ).join('')}</div>`;
+}
+
 function renderAoVivo() {
   const liveOnly = liveScores.filter(m => m.state === 'in');
+  const counts = {
+    all: liveOnly.length,
+    F: liveOnly.filter(m => m.sport === 'F').length,
+    B: liveOnly.filter(m => m.sport === 'B').length,
+    T: liveOnly.filter(m => m.sport === 'T').length,
+  };
   const updTxt = liveScoresAt ? new Date(liveScoresAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
   const q = norm(lvQuery);
   const filtered = liveOnly.filter(m => {
@@ -1557,16 +1610,17 @@ function renderAoVivo() {
     if (q && !norm(`${m.home} ${m.away} ${m.league}`).includes(q)) return false;
     return true;
   });
-  const nextUp = liveScores.filter(m => m.state === 'pre').slice(0, 4);
+  const nextUp = liveScores.filter(m => m.state === 'pre' && (!lvSport || m.sport === lvSport)).slice(0, 5);
+  const spName = lvSport ? ` de ${SP[lvSport]}` : '';
 
   const body = filtered.length
-    ? `<div class="sec-title">🔴 A decorrer agora (${filtered.length})</div><div class="live-grid">${filtered.map(m => renderScoreCard(m, false)).join('')}</div>`
+    ? `<div class="sec-title">🔴 A decorrer agora${spName} (${filtered.length})</div><div class="live-grid">${filtered.map(m => renderScoreCard(m, false)).join('')}</div>`
     : `<div class="card" style="--s:var(--red)">
-        <h4 style="margin:0 0 6px;font-size:16px">📡 ${liveScoresLoading ? 'A procurar jogos ao vivo...' : 'Nenhum jogo a decorrer neste momento'}</h4>
-        <div class="m">${lvSport || q ? 'Experimenta limpar o filtro de desporto ou pesquisa.' : 'Esta aba mostra exclusivamente jogos que estão em campo agora. Assim que um jogo começar, aparece aqui automaticamente (refresh a cada 30s).'}</div>
-        ${nextUp.length ? `<div style="margin-top:10px"><div class="m" style="font-weight:700;margin-bottom:6px">🕒 Próximos a começar:</div><div style="display:flex;flex-direction:column;gap:5px">${nextUp.map(m => `<div class="m">${ICO[m.sport]} <b>${clean(m.home)} - ${clean(m.away)}</b> <span class="lg-tag">${clean(m.league)}</span> · ${clean(m.statusText)}</div>`).join('')}</div></div>` : ''}
+        <h4 style="margin:0 0 6px;font-size:16px">📡 ${liveScoresLoading ? 'A procurar jogos ao vivo...' : `Nenhum jogo${spName} a decorrer neste momento`}</h4>
+        <div class="m">${q ? 'Experimenta limpar a pesquisa.' : 'Esta aba mostra exclusivamente jogos que estão em campo agora. Assim que um jogo começar, aparece aqui automaticamente (refresh a cada 30s).'}</div>
+        ${nextUp.length ? `<div style="margin-top:10px"><div class="m" style="font-weight:700;margin-bottom:6px">🕒 Próximos a começar${spName}:</div><div style="display:flex;flex-direction:column;gap:5px">${nextUp.map(m => `<div class="m">${ICO[m.sport]} <b>${clean(m.home)} - ${clean(m.away)}</b> <span class="lg-tag">${clean(m.league)}</span> · ${clean(m.statusText)}</div>`).join('')}</div></div>` : ''}
         <div class="act-row" style="margin-top:12px">
-          <button type="button" class="btn-pri" data-t="Resultados">🏁 Ver Resultados Passados &amp; Odds</button>
+          <button type="button" class="btn-pri" data-jumpres="${lvSport}">🏁 Ver Resultados de ${lvSport ? SP[lvSport] : 'Todos'}</button>
           <button type="button" data-a="refreshlive">🔄 Verificar novamente</button>
         </div>
       </div>`;
@@ -1578,9 +1632,9 @@ function renderAoVivo() {
     </div>
     <button type="button" class="btn-pri" data-a="refreshlive" ${liveScoresLoading ? 'disabled' : ''}>${liveScoresLoading ? '⏳ A atualizar...' : '🔄 Atualizar agora'}</button>
   </div>
+  ${renderSportTabs(lvSport, 'data-lvsp', counts)}
   <div class="toolbar">
-    ${[['', 'Todos desportos'], ['F', '⚽ Futebol'], ['B', '🏀 Basket'], ['T', '🎾 Ténis']].map(([k, t]) => `<button type="button" class="chip ${k ? 'sp-' + k : ''} ${lvSport === k ? 'on' : ''}" data-lvsp="${k}">${t}</button>`).join('')}
-    <input class="search" id="lvSearch" type="search" placeholder="Pesquisar equipa ou liga..." value="${clean(lvQuery)}">
+    <input class="search" id="lvSearch" type="search" placeholder="Pesquisar equipa ou liga${spName}..." value="${clean(lvQuery)}" style="max-width:100%">
   </div>
   ${body}
   <div class="m" style="margin-top:16px">Apenas placares em tempo real de jogos a decorrer (ESPN · 0 créditos da The Odds API).</div>`;
@@ -1588,19 +1642,27 @@ function renderAoVivo() {
 
 function renderResultados() {
   const posts = liveScores.filter(m => m.state === 'post');
-  const withOdds = posts.filter(m => (finishedOddsCache[m.id]?.winners?.length || 0) > 0);
+  const counts = {
+    all: posts.length,
+    F: posts.filter(m => m.sport === 'F').length,
+    B: posts.filter(m => m.sport === 'B').length,
+    T: posts.filter(m => m.sport === 'T').length,
+  };
+  const sportPosts = posts.filter(m => !resSport || m.sport === resSport);
+  const withOdds = sportPosts.filter(m => (finishedOddsCache[m.id]?.winners?.length || 0) > 0);
   const surprises = withOdds.filter(m => (finishedOddsCache[m.id]?.maxWinOdd || 0) >= 2.6);
   let bestOdd = null;
   for (const m of withOdds) {
     const w = [...(finishedOddsCache[m.id]?.winners || [])].sort((a, b) => b.odd - a.odd)[0];
     if (w && (!bestOdd || w.odd > bestOdd.odd)) bestOdd = { ...w, match: `${m.home} - ${m.away}` };
   }
+  const spLabel = resSport ? SP[resSport] : 'Todos';
 
   const dashHtml = `<div class="dash-grid">
     <div class="dash-card" style="--dc:var(--acc2)">
-      <small>🏁 Resultados Recentes</small>
-      <b class="dv num">${posts.length}</b>
-      <span class="ds">Futebol, NBA &amp; Ténis (ESPN)</span>
+      <small>🏁 Resultados (${clean(spLabel)})</small>
+      <b class="dv num">${sportPosts.length}</b>
+      <span class="ds">${resSport ? `${ICO[resSport]} Apenas ${SP[resSport]} (ESPN)` : 'Futebol, Basquetebol & Ténis'}</span>
     </div>
     <button type="button" class="dash-card clickable" style="--dc:var(--g)" data-a="reswithodds">
       <small>💎 Com Odds de Fecho</small>
@@ -1620,19 +1682,23 @@ function renderResultados() {
   </div>`;
 
   const q = norm(resQuery);
-  const filtered = posts.filter(m => {
-    if (resSport && m.sport !== resSport) return false;
+  const filtered = sportPosts.filter(m => {
     if (resWithOdds && !(finishedOddsCache[m.id]?.winners?.length > 0)) return false;
     if (resUpsets && !((finishedOddsCache[m.id]?.maxWinOdd || 0) >= 2.6)) return false;
     if (q && !norm(`${m.home} ${m.away} ${m.league}`).includes(q)) return false;
     return true;
   });
 
-  const uncachedCount = posts.filter(m => (!resSport || m.sport === resSport) && !finishedOddsCache[m.id]).length;
+  const byLeague = {};
+  for (const m of filtered) (byLeague[m.league] ||= []).push(m);
   const body = filtered.length
-    ? `<div class="sec-title">🏁 Jogos Terminados (${filtered.length})</div><div class="live-grid">${filtered.map(m => renderScoreCard(m, true)).join('')}</div>`
-    : `<div class="card"><p class="m" style="margin:0">${liveScoresLoading ? 'A carregar resultados...' : 'Nenhum resultado corresponde aos filtros atuais.'}</p></div>`;
+    ? Object.entries(byLeague).map(([lg, list]) => {
+        const sp = list[0].sport;
+        return `<div class="sec-title"><span class="tag ${sp}">${ICO[sp]} ${SP[sp]}</span><span>${clean(lg)} (${list.length})</span></div><div class="live-grid">${list.map(m => renderScoreCard(m, true)).join('')}</div>`;
+      }).join('')
+    : `<div class="card"><p class="m" style="margin:0">${liveScoresLoading ? 'A carregar resultados...' : `Nenhum resultado de ${clean(spLabel)} corresponde aos filtros atuais.`}</p></div>`;
 
+  const uncachedCount = sportPosts.filter(m => !finishedOddsCache[m.id]).length;
   return `<div class="row" style="margin:0 0 12px">
     <div>
       <h3 style="margin:0;font-size:18px">🏁 Resultados Passados &amp; Odds Vencedoras</h3>
@@ -1643,11 +1709,11 @@ function renderResultados() {
       <button type="button" data-a="refreshlive" ${liveScoresLoading ? 'disabled' : ''}>🔄 Atualizar</button>
     </div>
   </div>
+  ${renderSportTabs(resSport, 'data-ressp', counts)}
   ${dashHtml}
   <div class="toolbar">
-    ${[['', 'Todos'], ['F', '⚽ Futebol'], ['B', '🏀 Basket'], ['T', '🎾 Ténis']].map(([k, t]) => `<button type="button" class="chip ${k ? 'sp-' + k : ''} ${resSport === k ? 'on' : ''}" data-ressp="${k}">${t}</button>`).join('')}
-    <button type="button" class="chip cons-on ${resUpsets ? 'on' : ''}" data-a="resupset">🔥 Só Surpresas (@2.60+)</button>
-    <button type="button" class="chip ev-on ${resWithOdds ? 'on' : ''}" data-a="reswithodds">💎 Só com Odds</button>
+    <button type="button" class="chip cons-on ${resUpsets ? 'on' : ''}" data-a="resupset">🔥 Só Surpresas (${surprises.length})</button>
+    <button type="button" class="chip ev-on ${resWithOdds ? 'on' : ''}" data-a="reswithodds">💎 Só com Odds (${withOdds.length})</button>
     <input class="search" id="resSearch" type="search" placeholder="Pesquisar equipa ou liga..." value="${clean(resQuery)}">
   </div>
   ${body}`;
@@ -2185,10 +2251,11 @@ function xray(id){
 
 // ---------- Eventos Globais ----------
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd]');
+  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd],[data-jumpres]');
   if(!el)return;
   if(el.tagName==='A')e.preventDefault();
   const d=el.dataset,a=d.a;
+  if(d.jumpres!=null){resSport=d.jumpres;tab='Resultados';render();loadFinishedOddsForVisible(24);return}
   if(d.lvsp!=null){lvSport=d.lvsp;render();return}
   if(d.ressp!=null){resSport=d.ressp;render();loadFinishedOddsForVisible(24);return}
   if(d.loadodd){loadSingleFinishedOdd(d.loadodd);return}
