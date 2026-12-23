@@ -156,6 +156,10 @@ input{width:96px}textarea{width:100%;height:110px;margin:10px 0}
   display:inline-block;padding:3px 11px;border-radius:999px;font-size:13px;
   background:var(--g-bg);color:var(--g);font-weight:700;border:1px solid rgba(16,185,129,.4);
 }
+.fair{
+  display:inline-block;padding:3px 11px;border-radius:999px;font-size:13px;
+  background:var(--T-bg);color:var(--acc2);font-weight:700;border:1px solid rgba(56,189,248,.4);
+}
 .bad,.st-RED{
   display:inline-block;padding:3px 11px;border-radius:999px;font-size:13px;
   background:var(--red-bg);color:var(--red);font-weight:700;border:1px solid rgba(251,113,133,.35);
@@ -206,7 +210,7 @@ dialog::backdrop{background:rgba(5,9,20,.72);backdrop-filter:blur(3px)}
     <div class="tok-box" id="tok"></div>
     <div class="sp-pills" id="spbar"></div>
   </div>
-  <details><summary>⚙️ Definições e odds ao vivo</summary><div class="r"><input id="key" type="password" placeholder="Chave The Odds API" style="width:200px"><select id="casa"><option value="betclic_fr">Betclic (FR)</option><option value="pinnacle">Pinnacle</option><option value="unibet_fr">Unibet (FR)</option><option value="onexbet">1xBet</option><option value="betsson">Betsson</option></select><button id="upd">Atualizar Jogos</button><button id="demo">Ver demo</button></div></details>
+  <details><summary>⚙️ Definições e odds ao vivo</summary><div class="r"><input id="key" type="password" placeholder="Chave The Odds API" style="width:200px"><select id="casa"><option value="best">🏆 Melhor Odd (Mercado EU)</option><option value="betclic_fr">Betclic (FR)</option><option value="pinnacle">Pinnacle</option><option value="unibet_fr">Unibet (FR)</option><option value="onexbet">1xBet</option><option value="betsson">Betsson</option></select><button id="upd">Atualizar Jogos</button><button id="demo">Ver demo</button></div></details>
   <div id="st" class="m" role="status" style="margin-top:6px"></div>
   <nav id="nav"></nav>
 </header>
@@ -466,16 +470,23 @@ L.forEach((l,i)=>{const m=l.match(/^(.*?)\s*(\d{1,2}[.,]\d{2})$/);if(!m)return;c
 msg=`${EV[found[0]].slice(1).join(' - ')}: ${n} odds atualizadas. Confirma-as no Raio-X.`;build();render()}
 
 // ---------- interface ----------
-const TABS=['Combinadas','Simulação & IA','+EV','Basquetebol','Futebol','Ténis','Banca'];let tab=TABS[0],flt='';
+const TABS=['Combinadas','Simulação & IA','+EV','Basquetebol','Futebol','Ténis','Banca'];let tab=TABS[0],flt='',byTime=false;
 const game=e=>EV[e].slice(1).join(' - ');
-const evTxt=(p,o)=>ev(p,o)>0?`<span class="ok">EV +${pc(ev(p,o))} · Stake ${(kelly(p,o,.25,.03)*cash()).toFixed(2)}€</span>`:'<span class="bad">Sem valor, não apostar</span>';
+function evTxt(p,o){
+  const e=ev(p,o);
+  if(e>0)return`<span class="ok">💎 Valor +EV (+${pc(e)}) · Stake ${(kelly(p,o,.25,.03)*cash()).toFixed(2)}€</span>`;
+  if(e>=-.035&&p>=.52)return`<span class="fair">✅ Favorito sólido · Odd justa (${sgn(e)})</span>`;
+  if(e>=-.025)return`<span class="fair">⚖️ Odd justa de mercado (${sgn(e)})</span>`;
+  return`<span class="bad">⚠️ Margem alta (${sgn(e)}) · Evitar</span>`;
+}
 const tag=e=>`<span class="tag ${EV[e][0]}">${ICO[EV[e][0]]} ${SP[EV[e][0]]}</span>${LG[e]?`<span class="lg-tag">${LG[e]}</span>`:''}`;
 const aiTag=l=>Math.abs(l.aiDelta||0)>=.001?`<span class="ai-chip" title="Ajuste aprendido pela IA face à prob. base (${pc(l.pBase)})">🧠 IA ${sgn(l.aiDelta)}</span>`:'';
 const row=l=>`<div class="c ${EV[l.e][0]}"><div class="r"><b>${l.mkt}${aiTag(l)}</b><span class="odd-chip">@${l.o.toFixed(2)}</span></div><div class="m">${tag(l.e)}<b>${game(l.e)}</b> · ${l.why}</div><div class="r"><span>Prob. <b>${pc(l.p)}</b> · Confiança <b>${l.conf}%</b>${l.o2?` · Sem margem ${pc(1/l.o/(1/l.o+1/l.o2))}`:''}</span>${evTxt(l.p,l.o)}</div><div class="act-row"><button data-x="${l.id}">🔍 Raio-X</button> <button class="btn-ai" data-sim="${l.id}">🤖 Simular</button> <button data-r="${l.id}">+ Banca</button></div></div>`;
 const btn=(k,t,on)=>`<button data-t="${k}" class="${on?'on':''}">${t}</button>`;
-function combo({n,c,i}){if(!c)return`<div class="c tk k${i}"><b><span class="tk-badge">#${i+1}</span>${n}</b><div class="m">Sem seleções suficientes com estes filtros.</div></div>`;const same=new Set(c.map(l=>l.e)).size<c.length,p=P(c),o=O(c),conf=Math.round(c.reduce((s,l)=>s+l.conf,0)/c.length-4*(c.length-1));
+function combo({n,c,i}){if(!c)return`<div class="c tk k${i}"><b><span class="tk-badge">#${i+1}</span>${n}</b><div class="m">Sem seleções suficientes com estes filtros.</div></div>`;const same=new Set(c.map(l=>l.e)).size<c.length,p=P(c),o=O(c),ce=ev(p,o),conf=Math.round(c.reduce((s,l)=>s+l.conf,0)/c.length-4*(c.length-1));
+const cBadge=ce>0?`<span class="ok">💎 EV +${pc(ce)} · Stake ${(kelly(p,o,.125,i==4?.005:.01)*cash()).toFixed(2)}€</span>`:ce>=-.05?`<span class="fair">✅ Bilhete equilibrado (${sgn(ce)}) · Stake segura ${(Math.min(.01,p*.015)*cash()).toFixed(2)}€</span>`:`<span class="bad">⚠️ Margem acumulada (${sgn(ce)}) · Preferir simples</span>`;
 return`<div class="c tk k${i}"><div class="r"><b><span class="tk-badge">#${i+1}</span>${n}</b><span class="odd-chip">Odd ${o.toFixed(2)}</span></div>${c.map(l=>`<div class="r leg ${EV[l.e][0]}"><span><a data-x="${l.id}" href="#">${l.mkt}</a>${aiTag(l)}<div class="m">${tag(l.e)}<b>${game(l.e)}</b></div><div class="m">${l.why}</div></span><span class="odd-chip">@${l.o.toFixed(2)}</span></div>`).join('')}
-${same?'<p><span class="bad">Pernas do mesmo jogo, correlacionadas: probabilidade e EV não são fiáveis. Sem stake sugerida.</span></p>':`<div class="m">Probabilidade conjunta calibrada <b>${pc(p)}</b></div><div class="pb"><i style="width:${Math.min(100,p*100)}%"></i></div><div class="m">Confiança dos dados <b>${conf}%</b></div><div class="pb conf"><i style="width:${Math.min(100,Math.max(0,conf))}%"></i></div><p><span class="${ev(p,o)>0?'ok':'bad'}">${ev(p,o)>0?`EV +${pc(ev(p,o))} · Stake ${(kelly(p,o,.125,i==4?.005:.01)*cash()).toFixed(2)}€`:'EV combinado negativo, preferir apostas simples'}</span></p>`}<div class="act-row"><button class="btn-ai" data-sim="${c.map(l=>l.id)}">🤖 Simular bilhete</button> <button data-r="${c.map(l=>l.id)}">+ Registar na banca</button></div></div>`}
+${same?'<p><span class="bad">Pernas do mesmo jogo, correlacionadas: probabilidade e EV não são fiáveis. Sem stake sugerida.</span></p>':`<div class="m">Probabilidade conjunta calibrada <b>${pc(p)}</b></div><div class="pb"><i style="width:${Math.min(100,p*100)}%"></i></div><div class="m">Confiança dos dados <b>${conf}%</b></div><div class="pb conf"><i style="width:${Math.min(100,Math.max(0,conf))}%"></i></div><p>${cBadge}</p>`}<div class="act-row"><button class="btn-ai" data-sim="${c.map(l=>l.id)}">🤖 Simular bilhete</button> <button data-r="${c.map(l=>l.id)}">+ Registar na banca</button></div></div>`}
 
 const BKT_LABELS={
   'sm:B_h2h':'🏀 Basquetebol · Vencedor',
@@ -553,7 +564,11 @@ function render(){
   if(tab=='Combinadas')h=`<div class="toolbar"><button data-a="gen">🎲 Gerar novas 5</button> <button data-a="ev" class="${onlyEV?'on':''}">Só +EV</button> <button data-a="risk" class="${noRisk?'on':''}">Excluir risco</button> <button data-a="sgm" class="${sgm?'on':''}">Mesmo jogo</button></div>`+five().map(combo).join('');
   else if(tab=='Simulação & IA')h=renderSimTab();
   else if(tab=='+EV')h=`<textarea id="paste" placeholder="Cola o texto de um evento da Betclic.\nExemplo:\nVale Azul\nSerra FC\nVale Azul 1,80\nMais de 2,5 golos 2,00"></textarea><div class="toolbar"><button data-a="paste">📋 Colar odds Betclic</button></div>${msg?`<p class="m">${msg}</p>`:''}<div class="toolbar">`+['','B','F','T'].map(s=>`<button data-f="${s}" class="${flt==s?'on':''}">${s?ICO[s]+' '+SP[s]:'Todos'}</button>`).join(' ')+'</div>'+LEGS.filter(l=>!flt||EV[l.e][0]==flt).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).map(row).join('');
-  else if(live&&['Basquetebol','Futebol','Ténis'].includes(tab))h=of(tab[0]=='T'?'T':tab[0]).map(row).join('')||'<p class="m">Sem jogos com odds comparáveis neste momento.</p>';
+  else if(live&&['Basquetebol','Futebol','Ténis'].includes(tab)){
+    const spList=of(tab[0]=='T'?'T':tab[0]).slice().sort((a,b)=>byTime?(Date.parse(TM[a.e]||0)-Date.parse(TM[b.e]||0)):(ev(b.p,b.o)-ev(a.p,a.o)));
+    const posCnt=spList.filter(l=>ev(l.p,l.o)>0).length,fairCnt=spList.filter(l=>ev(l.p,l.o)<=0&&ev(l.p,l.o)>=-.035).length;
+    h=`<div class="toolbar"><button data-a="sort" class="${!byTime?'on':''}">💎 Ordenar por Valor (+EV)</button> <button data-a="sort" class="${byTime?'on':''}">🕒 Ordenar por Hora</button> <span class="m" style="align-self:center">${posCnt} +EV · ${fairCnt} odds justas</span></div>`+(spList.map(row).join('')||'<p class="m">Sem jogos com odds comparáveis neste momento.</p>');
+  }
   else if(tab=='Basquetebol')h=`<div class="toolbar"><button data-a="out" class="${out?'on':''}">Simular ausência de D. Matos</button></div>`+of('B').map(row).join('');
   else if(tab=='Futebol')h=Object.entries(FB).map(([e,f])=>`<div class="c F"><b>${game(e)}</b><div>xG a favor/contra: casa ${f.xg[0].join(' / ')}, fora ${f.xg[1].join(' / ')}</div><div class="m">Árbitro ${f.ref[0]}: ${f.ref[1]} amarelos, ${f.ref[2]} vermelhos, ${f.ref[3]} faltas, ${f.ref[4]} penáltis por jogo</div></div>`).join('')+of('F').map(row).join('');
   else if(tab=='Ténis')h=Object.entries(TN).map(([e,t])=>`<div class="c T"><b>${game(e)}</b> (${t.surf})<div class="m">Valores pela ordem dos jogadores</div>${[['Pontos ganhos no serviço',t.spw.map(pc)],['Jogos de serviço ganhos %',t.hold],['Break points salvos %',t.bp],['Elo no piso',t.elo],['Minutos em 7 dias',t.min7]].map(([k,v])=>`<div class="r"><span>${k}</span><span>${v.join(' | ')}</span></div>`).join('')}<div>H2H no piso: ${t.h2h}</div></div>`).join('')+of('T').map(row).join('');
@@ -571,7 +586,7 @@ if(d.sf){simFlt=d.sf;return render()}
 if(d.t){tab=d.t;simNotice=''}if(d.f!=null)flt=d.f;
 if(d.w){const[i,r]=d.w.split(',');bank.bets[i].r=+r;save()}
 if(d.s){const v=+document.getElementById('odd').value;if(v>1){manual[d.s]=v;dlg.close()}}
-if(a=='close')dlg.close();if(a=='gen')gen++;if(a=='ev')onlyEV=!onlyEV;if(a=='risk')noRisk=!noRisk;if(a=='sgm')sgm=!sgm;if(a=='out')out=!out;
+if(a=='close')dlg.close();if(a=='gen')gen++;if(a=='ev')onlyEV=!onlyEV;if(a=='risk')noRisk=!noRisk;if(a=='sgm')sgm=!sgm;if(a=='out')out=!out;if(a=='sort')byTime=!byTime;
 if(a=='simbatch')return runAiTrainingBatch();
 if(a=='simreset')return resetLocalSim();
 if(a=='paste')return parse(document.getElementById('paste').value);
@@ -579,13 +594,21 @@ if(a=='exp'){const x=document.createElement('a');x.href=URL.createObjectURL(new 
 build();render()};
 // ---------- modo ao vivo ----------
 const $=id=>document.getElementById(id),LIGAS=['basketball_nba','basketball_euroleague','soccer_portugal_primeira_liga','soccer_epl','soccer_spain_la_liga'];
-const BKN={betclic_fr:'Betclic',pinnacle:'Pinnacle',unibet_fr:'Unibet',onexbet:'1xBet',betsson:'Betsson',williamhill:'William Hill',winamax_fr:'Winamax',marathonbet:'Marathonbet'};
+const BKN={betclic_fr:'Betclic',pinnacle:'Pinnacle',unibet_fr:'Unibet',onexbet:'1xBet',betsson:'Betsson',williamhill:'William Hill',winamax_fr:'Winamax',marathonbet:'Marathonbet',betfair_ex_eu:'Betfair Exch',coolbet:'Coolbet',matchbook:'Matchbook',sport888:'888sport'};
+function powerDevig(prices){
+  const inv=prices.reduce((s,x)=>s+1/x,0);
+  if(inv<=1.0001)return prices.map(x=>1/x/inv);
+  let lo=.5,hi=1.5;
+  for(let it=0;it<16;it++){const mid=(lo+hi)/2,s=prices.reduce((a,x)=>a+x**-mid,0);if(s>1)lo=mid;else hi=mid}
+  const k=(lo+hi)/2,tot=prices.reduce((a,x)=>a+x**-k,0);
+  return prices.map(x=>x**-k/tot);
+}
 let live=null,lastQuota=null;
 try{
   live=JSON.parse(localStorage.getItem('bq_live'));
   lastQuota=JSON.parse(localStorage.getItem('bq_quota'))||live?.quota||null;
   $('key').value=localStorage.getItem('bq_key')||'';
-  $('casa').value=localStorage.getItem('bq_casa')||'betclic_fr';
+  $('casa').value=localStorage.getItem('bq_casa_v2')||'best';
 }catch(e){}
 function syncQuota(q){
   if(q&&(q.remaining!=null||q.used!=null)){
@@ -604,24 +627,40 @@ function buildLive(){
     for(const mk of['h2h','totals']){
       const books=(g.bookmakers||[]).map(b=>({k:b.key,t:clean(b.title||BKN[b.key]||b.key),o:b.markets?.find(m=>m.key==mk)?.outcomes})).filter(b=>b.o&&b.o.length>=2);
       if(!books.length)continue;
-      let mine=null;for(const k of pref){mine=books.find(b=>b.k==k);if(mine)break}
-      if(!mine)mine=books[0];
-      const sig=o=>o.map(q=>q.name+q.point).sort().join(),same=books.filter(b=>b.k!=mine.k&&sig(b.o)==sig(mine.o));
-      let ref=same.filter(b=>b.k=='pinnacle');const pin=ref.length;
-      if(!pin)ref=same.length?same:[mine];
-      const solo=!pin&&!same.length;
+      const sig=o=>o.map(q=>q.name+q.point).sort().join();
+      let lineBooks,mine=null;
+      if(casa=='best'){
+        const cnt={};books.forEach(b=>{const s=sig(b.o);cnt[s]=(cnt[s]||0)+1});
+        const topSig=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0];
+        lineBooks=books.filter(b=>sig(b.o)==topSig);
+        mine=lineBooks[0];
+      }else{
+        for(const k of pref){mine=books.find(b=>b.k==k);if(mine)break}
+        if(!mine)mine=books[0];
+        lineBooks=books.filter(b=>sig(b.o)==sig(mine.o));
+      }
+      let ref=lineBooks.filter(b=>b.k=='pinnacle');const pin=ref.length;
+      if(!pin)ref=lineBooks;
+      const solo=lineBooks.length==1;
+      const soloProbs=solo?powerDevig(mine.o.map(x=>x.price)):null;
       mine.o.forEach((o,i)=>{
-        const pBase=ref.reduce((s,b)=>{const q=b.o.find(x=>x.name==o.name);return s+(q?1/q.price/b.o.reduce((t,y)=>t+1/y.price,0):0)},0)/ref.length,id=e+mk[0]+i;
+        let chosenPrice=o.price,chosenBook=mine.t;
+        if(casa=='best'){
+          lineBooks.forEach(b=>{const q=b.o.find(x=>x.name==o.name);if(q&&q.price>chosenPrice){chosenPrice=q.price;chosenBook=b.t}});
+        }
+        const pBase=solo?soloProbs[i]:ref.reduce((s,b)=>{const q=b.o.find(x=>x.name==o.name);return s+(q?1/q.price/b.o.reduce((t,y)=>t+1/y.price,0):0)},0)/ref.length;
+        const id=e+mk[0]+i;
         if(!(pBase>0))return;
         const side=mk=='h2h'?(o.name=='Draw'?'draw':o.name==g.away_team?'away':'home'):(o.name=='Over'?'over':'under');
         const line=mk=='totals'?+o.point:null;
-        const oddVal=manual[id]||o.price;
+        const oddVal=manual[id]||chosenPrice;
         const cal=calibrate(pBase,{sport:sp,market:mk,side,odd:oddVal});
         const mkt=mk=='h2h'?(o.name=='Draw'?'Empate':'Vencedor '+clean(o.name)):(o.name=='Over'?'Mais de ':'Menos de ')+line+(sp=='F'?' golos':sp=='B'?' pontos':' jogos');
-        const bkNote=mine.k!=casa?` · Odd ${mine.t}`:'';
-        const refNote=pin?'Prob. sem margem da Pinnacle':solo?`Prob. sem margem (${mine.t})`:`Prob. sem margem (${ref.length} casas)`;
-        const baseConf=pin?80:solo?(mine.k=='pinnacle'?75:58):Math.min(75,42+4*ref.length);
-        LEGS.push({id,e,g:mk,side,line,mkt,pBase,p:cal.p,aiDelta:cal.delta,o:oddVal,conf:clamp(baseConf+(manual[id]?10:0)+cal.confAdj,35,95),why:`${new Date(g.commence_time).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit'})}. ${refNote}${bkNote}`});
+        const betclicQ=lineBooks.find(b=>b.k=='betclic_fr')?.o.find(x=>x.name==o.name);
+        const bkNote=casa=='best'?` · Melhor odd: ${chosenBook}${betclicQ&&chosenBook!='Betclic'?` (Betclic @${betclicQ.price.toFixed(2)})`:''}`:(mine.k!=casa?` · Odd ${mine.t}`:'');
+        const refNote=pin?'Ref. Pinnacle':solo?`Power De-Vig (${mine.t})`:`Consenso (${ref.length} casas)`;
+        const baseConf=pin?82:solo?(mine.k=='pinnacle'?75:62):Math.min(76,44+4*ref.length);
+        LEGS.push({id,e,g:mk,side,line,mkt,pBase,p:cal.p,aiDelta:cal.delta,o:oddVal,conf:clamp(baseConf+(manual[id]?10:0)+cal.confAdj,35,95),why:`${new Date(g.commence_time).toLocaleString('pt-PT',{day:'2-digit',month:'2-digit',weekday:'short',hour:'2-digit',minute:'2-digit'})} · ${refNote}${bkNote}`});
       });
     }
   }
@@ -662,7 +701,7 @@ catch(e){st.textContent=e.message}finally{$('upd').disabled=false}}
 let auto=true;
 $('upd').onclick=()=>{auto=false;update()};
 $('demo').onclick=()=>{auto=false;live=null;build();status();render();$('st').textContent=''};
-$('casa').onchange=()=>{try{localStorage.setItem('bq_casa',$('casa').value)}catch(e){}for(const x in manual)delete manual[x];build();render()};
+$('casa').onchange=()=>{try{localStorage.setItem('bq_casa_v2',$('casa').value)}catch(e){}for(const x in manual)delete manual[x];build();render()};
 build();status();render();
 Promise.all([
   fetch('./odds.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),

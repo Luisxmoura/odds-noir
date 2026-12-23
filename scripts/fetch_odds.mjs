@@ -426,8 +426,23 @@ async function settlePendingSimulations(sim) {
 }
 
 // ---------- Extração de Seleções & Geração de Novas Simulações ----------
+function powerDevig(prices) {
+  const inv = prices.reduce((s, x) => s + 1 / x, 0);
+  if (inv <= 1.0001) return prices.map((x) => 1 / x / inv);
+  let lo = 0.5;
+  let hi = 1.5;
+  for (let it = 0; it < 16; it++) {
+    const mid = (lo + hi) / 2;
+    const sum = prices.reduce((a, x) => a + x ** -mid, 0);
+    if (sum > 1) lo = mid;
+    else hi = mid;
+  }
+  const k = (lo + hi) / 2;
+  const tot = prices.reduce((a, x) => a + x ** -k, 0);
+  return prices.map((x) => x ** -k / tot);
+}
+
 function extractCandidateLegs(events, model) {
-  const pref = ['betclic_fr', 'unibet_fr', 'betsson', 'onexbet', 'pinnacle'];
   const candidates = [];
   const now = Date.now();
 
@@ -446,28 +461,41 @@ function extractCandidateLegs(events, model) {
         .filter((b) => Array.isArray(b.o) && b.o.length >= 2);
       if (!books.length) continue;
 
-      let mine = null;
-      for (const k of pref) {
-        mine = books.find((b) => b.k === k);
-        if (mine) break;
-      }
-      if (!mine) mine = books[0];
-
       const sig = (o) => o.map((q) => `${q.name}:${q.point ?? ''}`).sort().join('|');
-      const same = books.filter((b) => b.k !== mine.k && sig(b.o) === sig(mine.o));
-      let ref = same.filter((b) => b.k === 'pinnacle');
-      const pin = ref.length > 0;
-      if (!pin) ref = same.length ? same : [mine];
-      const solo = !pin && !same.length;
+      const cnt = {};
+      for (const b of books) {
+        const s = sig(b.o);
+        cnt[s] = (cnt[s] || 0) + 1;
+      }
+      const topSig = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0][0];
+      const lineBooks = books.filter((b) => sig(b.o) === topSig);
+      const mine = lineBooks[0];
 
-      for (const o of mine.o) {
-        const pBase =
-          ref.reduce((s, b) => {
-            const q = b.o.find((x) => x.name === o.name);
-            const sumInv = b.o.reduce((t, y) => t + 1 / y.price, 0);
-            return s + (q && sumInv > 0 ? 1 / q.price / sumInv : 0);
-          }, 0) / ref.length;
-        if (!(pBase > 0) || !(o.price > 1.02)) continue;
+      let ref = lineBooks.filter((b) => b.k === 'pinnacle');
+      const pin = ref.length > 0;
+      if (!pin) ref = lineBooks;
+      const solo = lineBooks.length === 1;
+      const soloProbs = solo ? powerDevig(mine.o.map((x) => x.price)) : null;
+
+      mine.o.forEach((o, idx) => {
+        let bestPrice = o.price;
+        let bestBook = mine.t;
+        for (const b of lineBooks) {
+          const q = b.o.find((x) => x.name === o.name);
+          if (q && q.price > bestPrice) {
+            bestPrice = q.price;
+            bestBook = b.t;
+          }
+        }
+
+        const pBase = solo
+          ? soloProbs[idx]
+          : ref.reduce((s, b) => {
+              const q = b.o.find((x) => x.name === o.name);
+              const sumInv = b.o.reduce((t, y) => t + 1 / y.price, 0);
+              return s + (q && sumInv > 0 ? 1 / q.price / sumInv : 0);
+            }, 0) / ref.length;
+        if (!(pBase > 0) || !(bestPrice > 1.02)) return;
 
         let side = 'home';
         let line = null;
@@ -494,11 +522,17 @@ function extractCandidateLegs(events, model) {
           sport,
           market: mk,
           side,
-          odd: o.price,
+          odd: bestPrice,
         });
-        const baseConf = pin ? 80 : solo ? (mine.k === 'pinnacle' ? 75 : 58) : Math.min(75, 42 + 4 * ref.length);
+        const baseConf = pin
+          ? 82
+          : solo
+            ? mine.k === 'pinnacle'
+              ? 75
+              : 62
+            : Math.min(76, 44 + 4 * ref.length);
         const conf = clamp(baseConf + cal.confAdj, 35, 95);
-        const evVal = cal.p * o.price - 1;
+        const evVal = cal.p * bestPrice - 1;
 
         candidates.push({
           key: `${g.id}:${mk}:${side}:${line ?? ''}`,
@@ -514,14 +548,14 @@ function extractCandidateLegs(events, model) {
           side,
           line,
           label,
-          odd: +Number(o.price).toFixed(2),
-          bookmaker: mine.t,
+          odd: +Number(bestPrice).toFixed(2),
+          bookmaker: bestBook,
           pBase: +pBase.toFixed(4),
           pModel: +cal.p.toFixed(4),
           ev: +evVal.toFixed(4),
           conf,
         });
-      }
+      });
     }
   }
   return candidates;
