@@ -14,6 +14,7 @@ Plataforma estática de análise, simulação multi-agente e aconselhamento de a
   4. **🏀 Especialista Basket** — foco exclusivo em NBA e EuroLeague.
   5. **🎯 Estrategista Combinadas** — duplas e triplas diárias sem correlação.
   - Ao clicar em qualquer agente, surge a sua **📣 Aposta do Dia** explicada na 1.ª pessoa com botões para adicionar ao boletim, avaliar 10 000× ou **⚡ Simular Resultado & Aprender** em tempo real (armazenado localmente com opção **↺ Repor dados oficiais** para não alterar os dados do GitHub Actions).
+  - **Forma recente real (0 créditos API):** todos os agentes importam os últimos 5 resultados, médias de golos/pontos e lesões das equipas via **ESPN** (Futebol e NBA) e **feed oficial EuroLeague**, ajustando probabilidades/EV e bloqueando más séries no *Conservador*.
 - **Ferramentas Quant na Banca:** banca pessoal editável com gráfico de evolução, botão de apagar apostas, **Calculadora Kelly & +EV** e **Calculadora Surebet / Arbitragem & Hedge**.
 - **Ciclo diário automático (GitHub Actions):**
   - **09:00 UTC:** recolhe odds, fecha resultados pendentes, atualiza as bancas dos agentes e escolhe as novas apostas do dia.

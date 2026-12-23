@@ -396,6 +396,18 @@ button.chip.inj-on.on{background:var(--red-bg);color:var(--red);border-color:var
 .dash-card small{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
 .dash-card b.dv{font-family:'Space Grotesk',sans-serif;font-size:20px;line-height:1.15;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dash-card span.ds{font-size:11.5px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini-form{display:inline-flex;gap:2px;margin-left:6px;vertical-align:middle;flex-shrink:0}
+.mf{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:4px;font-size:9.5px;font-weight:700;color:#fff;line-height:1}
+.mf-W{background:#10b981}.mf-D{background:#64748b}.mf-L{background:#f43f5e}
+.recent-list{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.recent-row{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11.5px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.recent-row:last-child{border-bottom:0}
+.form-impact-pill{
+  display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;
+  font-size:11px;font-weight:700;background:rgba(148,163,184,.12);color:var(--ink2);border:1px solid var(--line);
+}
+.form-impact-pill.pos{background:var(--g-bg);color:var(--g);border-color:var(--g-bd)}
+.form-impact-pill.neg{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
 .sim-banner{
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
   padding:10px 14px;border-radius:12px;margin-bottom:12px;font-size:12.5px;
@@ -709,24 +721,25 @@ function pickDailyBetForAgent(ag, existingItems = []) {
       if (Array.isArray(x.legs)) x.legs.forEach(l => l.eventId && pendingEvs.add(l.eventId));
     }
   }
-  const scoreLeg = l => {
-    const sk = agSegKey({ sport: EV[l.e][0], market: l.g, odd: l.o });
-    const w = wts[sk] ?? 1;
-    const adj = typeof analyzeLegFactors === 'function' ? analyzeLegFactors(l).pAdj : l.p;
-    const evA = adj * l.o - 1;
-    return evA * 1.4 + (adj - 0.45) * 0.28 + (w - 1) * 0.1;
-  };
+  const scoreLeg = l => scorePickForAgent(ag, l);
   let pool = LEGS.filter(l => {
     const sp = EV[l.e][0];
     if (!sports.includes(sp)) return false;
     if (pendingEvs.has(l.e)) return false;
     if (l.o < (s.minOdd ?? 1.2) || l.o > (s.maxOdd ?? 4.0)) return false;
-    if (l.p < (s.minProb ?? 0.35)) return false;
-    if (ev(l.p, l.o) < (s.minEdge ?? -0.01)) return false;
+    const c = evalLegContext(l);
+    if (c.pAdj < (s.minProb ?? 0.35)) return false;
+    if (c.evAdj < (s.minEdge ?? -0.01)) return false;
+    if (ag.id === 'conservador' && c.backedForm != null && c.backedForm < 0.25) return false;
     return true;
   });
   if (!pool.length) {
-    pool = LEGS.filter(l => sports.includes(EV[l.e][0]) && !pendingEvs.has(l.e) && l.p >= Math.max(0.32, (s.minProb ?? 0.4) - 0.1) && ev(l.p, l.o) >= (s.minEdge ?? 0) - 0.045);
+    pool = LEGS.filter(l => {
+      if (!sports.includes(EV[l.e][0]) || pendingEvs.has(l.e)) return false;
+      const c = evalLegContext(l);
+      if (ag.id === 'conservador' && c.backedForm != null && c.backedForm < 0.25) return false;
+      return c.pAdj >= Math.max(0.32, (s.minProb ?? 0.4) - 0.1) && c.evAdj >= (s.minEdge ?? 0) - 0.045;
+    });
   }
   if (!pool.length) {
     pool = LEGS.filter(l => sports.includes(EV[l.e][0]) && !pendingEvs.has(l.e));
@@ -782,6 +795,7 @@ function pickDailyBetForAgent(ag, existingItems = []) {
   }
 
   const l = pool[0];
+  const lc = evalLegContext(l);
   return {
     id: `lsim_${ag.id}_${now}_${rnd}`,
     agentId: ag.id,
@@ -800,8 +814,10 @@ function pickDailyBetForAgent(ag, existingItems = []) {
     bookmaker: l.bestBook || 'Mercado EU',
     refSource: l.refSource || 'Mercado',
     pBase: l.pBase,
-    pModel: l.p,
-    ev: +ev(l.p, l.o).toFixed(4),
+    pModel: +lc.pAdj.toFixed(4),
+    ev: +lc.evAdj.toFixed(4),
+    ctxDelta: +lc.adj.toFixed(4),
+    formNote: lc.formNote,
     conf: l.conf,
     stake,
     createdAt: now,
@@ -1061,15 +1077,77 @@ function buildSpotlightQuote(ag, item, isPreview) {
   const evUse = a ? a.evAdj : (item.ev ?? (pUse * item.odd - 1));
   const ctx = matchContext[item.eventId || liveL?.e];
   const ctxNotes = [];
-  if (ctx?.home?.form && ctx?.away?.form) ctxNotes.push(`forma recente ${ctx.home.form} vs ${ctx.away.form}`);
+  const hf = teamFormStr(ctx?.home), af = teamFormStr(ctx?.away);
+  if (hf && af) ctxNotes.push(`últimos 5 resultados (${ptForm(hf)} vs ${ptForm(af)}${ctx?.home?.avgF != null ? `, média ${ctx.home.avgF}-${ctx.home.avgA} vs ${ctx.away.avgF}-${ctx.away.avgA}` : ''})`);
   const hi = (ctx?.home?.injuries || []).length, ai = (ctx?.away?.injuries || []).length;
   if (hi + ai > 0) ctxNotes.push(`boletim médico com ${hi} baixa(s) em casa e ${ai} fora`);
+  const fNote = item.formNote ? ` [${item.formNote}]` : '';
   const sk = agSegKey(item), w = s.weights?.[sk];
   const wNote = w && Math.abs(w - 1) > 0.005 ? ` Aprendizagem ativa neste segmento: peso <b>${(+w).toFixed(2)}</b> ${w > 1 ? '↑' : '↓'}.` : '';
-  const extraCtx = ctxNotes.length ? ` Tive também em conta a ${ctxNotes.join(' e ')}.` : '';
+  const extraCtx = ctxNotes.length ? ` Tive em conta os ${ctxNotes.join(' e ')}.${fNote}` : '';
   return `"${verb} <b>${clean(item.label)}</b> no jogo <b>${clean(item.home)} - ${clean(item.away)}</b> a <b>@${(+item.odd).toFixed(2)}</b> (${clean(item.refSource || 'referência de mercado')}). A minha probabilidade ajustada é <b>${pc(pUse)}</b> (EV <b>${sgn(evUse)}</b>), encaixando nos meus limites de risco. Stake sugerida: <b>${(+item.stake).toFixed(2)}€</b>.${extraCtx}${wNote}"`;
 }
 
+function teamFormStr(t){
+  if(!t)return'';
+  if(typeof t.form==='string'&&t.form.trim())return t.form.trim().toUpperCase().slice(-5);
+  if(Array.isArray(t.recentGames)&&t.recentGames.length)return t.recentGames.map(g=>String(g?.res||'')[0]||'').join('').toUpperCase().slice(-5);
+  if(Array.isArray(t.last5)&&t.last5.length)return t.last5.map(x=>String(x||'').trim()[0]||'').filter(c=>/[WDL]/.test(c)).join('').toUpperCase().slice(-5);
+  return'';
+}
+const ptForm = f => String(f||'').replaceAll('W','V').replaceAll('D','E').replaceAll('L','D');
+function formScoreFromTeam(t){
+  const f=teamFormStr(t);
+  if(!f)return null;
+  const arr=[...f].filter(c=>c==='W'||c==='D'||c==='L');
+  if(!arr.length)return null;
+  return arr.reduce((s,c)=>s+(c==='W'?1:c==='D'?0.45:0),0)/arr.length;
+}
+function evalLegContext(l){
+  const ctx=matchContext[l.e], sp=EV[l.e][0];
+  let fAdj=0, mAdj=0, iAdj=0, backedForm=null;
+  const hfStr=teamFormStr(ctx?.home), afStr=teamFormStr(ctx?.away);
+  const fh=formScoreFromTeam(ctx?.home), fa=formScoreFromTeam(ctx?.away);
+  if(fh!=null && fa!=null){
+    const diff=fh-fa;
+    if(l.side==='home'||l.side==='dc1x'){fAdj=clamp(diff*0.04,-0.032,0.032);backedForm=fh}
+    else if(l.side==='away'||l.side==='dcx2'){fAdj=clamp(-diff*0.04,-0.032,0.032);backedForm=fa}
+  }
+  const hF=Number(ctx?.home?.avgF), hA=Number(ctx?.home?.avgA);
+  const aF=Number(ctx?.away?.avgF), aA=Number(ctx?.away?.avgA);
+  const hasAvgs=Number.isFinite(hF)&&Number.isFinite(hA)&&Number.isFinite(aF)&&Number.isFinite(aA);
+  if(hasAvgs){
+    if((l.g==='totals'||l.g==='goals_m')&&l.line!=null){
+      const est=(hF+hA+aF+aA)/2, denom=sp==='B'?28:3.2;
+      mAdj=clamp(((est-Number(l.line))/denom)*(l.side==='over'?1:-1)*0.032,-0.032,0.032);
+    }else if(l.side==='home'||l.side==='dc1x'||l.side==='away'||l.side==='dcx2'){
+      const netDiff=(hF-hA)-(aF-aA), denom=sp==='B'?22:4;
+      const dir=(l.side==='home'||l.side==='dc1x')?1:-1;
+      mAdj=clamp((netDiff/denom)*dir*0.022,-0.022,0.022);
+    }
+  }
+  const hi=(ctx?.home?.injuries||[]).filter(x=>/out/i.test(x.status)).length;
+  const ai=(ctx?.away?.injuries||[]).filter(x=>/out/i.test(x.status)).length;
+  const hd=(ctx?.home?.injuries||[]).length-hi;
+  const ad=(ctx?.away?.injuries||[]).length-ai;
+  if(hi+ai>0){
+    const netOut=ai-hi;
+    if(l.side==='home'||l.side==='dc1x')iAdj=clamp(netOut*0.012,-0.035,0.035);
+    else if(l.side==='away'||l.side==='dcx2')iAdj=clamp(-netOut*0.012,-0.035,0.035);
+  }
+  const adj=clamp(fAdj+mAdj+iAdj,-0.06,0.06);
+  const pAdj=clamp(l.p+adj,0.04,0.96);
+  const evAdj=pAdj*l.o-1;
+  const formNote=(hfStr||afStr)?`Casa ${ptForm(hfStr)||'—'}${hasAvgs?` (${hF}-${hA})`:''} vs Fora ${ptForm(afStr)||'—'}${hasAvgs?` (${aF}-${aA})`:''} · ajuste ${fAdj+mAdj>=0?'+':''}${((fAdj+mAdj)*100).toFixed(1)}%`:null;
+  return{ctx,sp,hfStr,afStr,hasAvgs,hF,hA,aF,aA,fAdj,mAdj,iAdj,adj,pAdj,evAdj,backedForm,hi,ai,hd,ad,formNote};
+}
+
+function scorePickForAgent(ag, l){
+  const s=ag.strategy||{}, wts=s.weights||{};
+  const sk=agSegKey({sport:EV[l.e][0],market:l.g,odd:l.o}), w=wts[sk]??1;
+  const c=evalLegContext(l);
+  return c.evAdj*1.4+(c.pAdj-0.45)*0.28+(w-1)*0.1;
+}
 const oddTier = o => o<1.5?'fav':o<2.15?'mid':'dog';
 const bktKeys = m => [`sp:${m.sport}`,`sm:${m.market=='totals'?m.sport+'_totals_'+(m.side||'over'):m.sport+'_h2h'}`,`od:${oddTier(m.odd)}`];
 function calibrate(pBase, meta){
@@ -1192,16 +1270,17 @@ function renderSlip(){
   if(stIn)stIn.onchange=()=>{const v=+stIn.value;if(v>0){slipStake=v;renderSlip()}};
 }
 
-// ---------- Votos dos 5 Agentes sobre qualquer seleção ----------
+// ---------- Votos dos 5 Agentes sobre qualquer seleção (com forma recente e lesões) ----------
 function agentVotesForLeg(l){
   const sp = EV[l.e][0];
-  const eVal = ev(l.p, l.o);
+  const c = evalLegContext(l);
   return getActiveAgents().filter(ag => {
     const s = ag.strategy || {};
     if (!(s.sports || ['B','F','T']).includes(sp)) return false;
     if (l.o < (s.minOdd ?? 1.2) || l.o > (s.maxOdd ?? 4)) return false;
-    if (l.p < (s.minProb ?? 0.35)) return false;
-    if (eVal < (s.minEdge ?? 0)) return false;
+    if (c.pAdj < (s.minProb ?? 0.35)) return false;
+    if (c.evAdj < (s.minEdge ?? 0)) return false;
+    if (ag.id === 'conservador' && c.backedForm != null && c.backedForm < 0.25) return false;
     return true;
   });
 }
@@ -1843,7 +1922,7 @@ function renderJogos(){
           <button type="button" class="btn-ai-mini" data-ask="${clean(game(e))}">✨ IA</button>
         </div>
         <div class="gcard-head-click" data-expand="${e}" title="Carrega para ver todas as odds e contexto">
-          <div class="gcard-teams"><span>${clean(EV[e][1])}</span><span class="vs">vs</span><span>${clean(EV[e][2])}</span></div>
+          <div class="gcard-teams"><span>${clean(EV[e][1])}${renderMiniForm(ctx?.home)}</span><span class="vs">vs</span><span>${clean(EV[e][2])}${renderMiniForm(ctx?.away)}</span></div>
           ${voteHtml}
         </div>
         <div class="od-row">${w.map(l=>oBtn(l, l.mkt==='Empate'?'X':(rank(l)===0?'1':'2'))).join('')}</div>
@@ -1857,6 +1936,11 @@ function renderJogos(){
   return toolbar + body;
 }
 
+function renderMiniForm(t){
+  const f=teamFormStr(t);
+  if(!f)return'';
+  return`<span class="mini-form" title="Últimos ${f.length} jogos">${[...f].map(c=>`<i class="mf mf-${c}">${c==='W'?'V':c==='D'?'E':'D'}</i>`).join('')}</span>`;
+}
 function renderFormBadges(formStr){
   if(!formStr)return'<span class="m">Sem registo</span>';
   return`<div class="form-row">${[...formStr.slice(-5)].map(c=>{
@@ -1872,17 +1956,21 @@ function renderGameExpanded(e, oBtn){
   const extras = EXTRA_LEGS[e] || [];
   const raw = EVENT_RAW[e];
 
-  // 1) Bloco de Contexto Real (Forma, Lesões, Estádio, Árbitro)
+  // 1) Bloco de Contexto Real (Forma, Últimos 5 jogos, Lesões, Estádio, Árbitro)
   const teamBox = (label, t, isHome) => {
     if(!t)return`<div class="ctx-box"><h4>${clean(label)}</h4><div class="m">Sem dados detalhados disponíveis para esta competição.</div></div>`;
     const injs = t.injuries || [];
+    const fStr = teamFormStr(t);
     const avgTxt = (t.avgF!=null && t.avgA!=null) ? `Média U5: <b>${t.avgF}</b> marcados · <b>${t.avgA}</b> sofridos` : '';
+    const recentHtml = (Array.isArray(t.recentGames) && t.recentGames.length)
+      ? `<div class="recent-list">${t.recentGames.map(g=>`<div class="recent-row"><span><b style="color:${g.res==='W'?'var(--g)':g.res==='L'?'var(--red)':'var(--mut)'}">${g.res==='W'?'V':g.res==='L'?'D':'E'}</b> <b>${clean(g.score)}</b> <span class="m">${clean(g.ha||'vs')} ${clean(g.opp||'')}</span></span><span class="m">${clean(g.date||'')}</span></div>`).join('')}</div>`
+      : (t.last5?.length ? `<div class="m" style="font-size:11.5px">Últimos: ${t.last5.map(clean).join(' · ')}</div>` : '');
     return`<div class="ctx-box">
       <h4>${isHome?'🏠':'✈️'} ${clean(label)}</h4>
       <div class="m">Registo: <b>${clean(t.record||'—')}</b>${t.splitRec?` · ${isHome?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}</div>
-      ${t.form?renderFormBadges(t.form):''}
-      ${t.last5?.length?`<div class="m" style="font-size:11.5px">Últimos: ${t.last5.map(clean).join(' · ')}</div>`:''}
-      ${avgTxt?`<div class="m" style="font-size:11.5px">${avgTxt}</div>`:''}
+      ${fStr?renderFormBadges(fStr):''}
+      ${recentHtml}
+      ${avgTxt?`<div class="m" style="font-size:11.5px;margin-top:4px">${avgTxt}</div>`:''}
       <div style="margin-top:6px">
         <span class="m" style="font-weight:600">Lesões / Baixas:</span>
         ${injs.length?injs.map(j=>`<div class="inj-item"><span>${clean(j.name)}</span><span class="badge b-bad" style="padding:1px 6px;font-size:10px">${clean(j.status)}</span></div>`).join(''):`<div class="m" style="font-size:11.5px;color:var(--g)">Sem baixas reportadas na ESPN.</div>`}
@@ -1893,7 +1981,7 @@ function renderGameExpanded(e, oBtn){
     <h4>🏟️ Estádio &amp; Arbitragem</h4>
     <div class="m">Local: <b>${clean(ctx?.venue||'Não divulgado')}</b></div>
     <div class="m" style="margin-top:4px">Árbitro: <b>${clean(ctx?.referee||'Ainda não divulgado')}</b></div>
-    <div class="m" style="margin-top:4px">Fonte: ${ctx?'Dados reais ESPN (sem custo API)':'Indisponível para esta liga'}</div>
+    <div class="m" style="margin-top:4px">Fonte: ${ctx?`Dados reais ${clean(ctx.source||'ESPN')} (0 créditos API)`:'Indisponível para esta liga'}</div>
     <div class="m" style="margin-top:6px"><button type="button" class="btn-ai-mini" data-ask="${clean(game(e))}">✨ Pedir parecer à IA</button></div>
   </div>`;
   const ctxHtml = `<div class="ctx-grid">${teamBox(home, ctx?.home, true)}${teamBox(away, ctx?.away, false)}${infoBox}</div>`;
@@ -2086,7 +2174,10 @@ function renderAgentes(){
     }
     const lsPick = x.status==='PENDING' ? findLiveScoreForMatch(x.home, x.away, x.sport) : null;
     const lsPickHtml = lsPick ? `<span class="live-pill ${lsPick.state==='in'?'in':'post'}">${lsPick.state==='in'?'Ao vivo: ':'Final: '}${clean(lsPick.homeScore)}-${clean(lsPick.awayScore)} (${clean(lsPick.statusText)})</span>` : '';
-    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml}</div><div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
+    const formPillHtml = (x.formNote || Math.abs(x.ctxDelta||0)>=0.002)
+      ? `<span class="form-impact-pill ${(x.ctxDelta||0)>0.002?'pos':(x.ctxDelta||0)<-0.002?'neg':''}" title="${clean(x.formNote||'Forma recente considerada')}">📈 Forma ${(x.ctxDelta||0)>=0?'+':''}${((x.ctxDelta||0)*100).toFixed(1)}%</span>`
+      : '';
+    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${formPillHtml}</div>${x.formNote?`<div class="m" style="font-size:11.5px">📊 ${clean(x.formNote)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
   }).join('');
 
   return`<div class="row" style="margin:0 0 12px">
@@ -2526,8 +2617,8 @@ function formPts(f){
   return pts/(arr.length*3);
 }
 function analyzeLegFactors(l){
-  const ctx=matchContext[l.e], sp=EV[l.e][0];
-  const factors=[]; let adj=0;
+  const c = evalLegContext(l);
+  const factors=[];
 
   // 1) Mercado & Valor base
   const evBase=ev(l.p,l.o);
@@ -2537,54 +2628,33 @@ function analyzeLegFactors(l){
     detail:`Prob. sem margem ${pc(l.p)} vs @${l.o.toFixed(2)} (${l.refSource||'Mercado'}) → EV ${sgn(evBase)}`
   });
 
-  // 2) Forma recente
-  const fh=formPts(ctx?.home?.form), fa=formPts(ctx?.away?.form);
-  if(fh!=null && fa!=null){
-    let fAdj=0;
-    const diff=fh-fa;
-    if(l.side==='home'||l.side==='dc1x')fAdj=clamp(diff*0.035,-0.028,0.028);
-    else if(l.side==='away'||l.side==='dcx2')fAdj=clamp(-diff*0.035,-0.028,0.028);
-    else if(l.g==='totals'&&ctx.home.avgF!=null&&ctx.away.avgF!=null){
-      const est=(ctx.home.avgF+ctx.home.avgA+ctx.away.avgF+ctx.away.avgA)/2;
-      if(l.line!=null)fAdj=clamp(((est-l.line)/(sp==='B'?30:4))*(l.side==='over'?1:-1)*0.03,-0.025,0.025);
-    }
-    adj+=fAdj;
-    factors.push({name:'📈 Forma Recente (U5)',imp:fAdj,detail:`Casa ${ctx.home.form} vs Fora ${ctx.away.form}${ctx.home.avgF!=null?` · Méd. golos/pts ${ctx.home.avgF}/${ctx.away.avgF}`:''}`});
+  // 2) Forma recente & Média dos últimos 5 jogos
+  if(c.hfStr && c.afStr){
+    factors.push({name:'📈 Forma Recente (U5)',imp:c.fAdj+c.mAdj,detail:`Casa ${ptForm(c.hfStr)} vs Fora ${ptForm(c.afStr)}${c.hasAvgs?` · Méd. ${c.hF}-${c.hA} vs ${c.aF}-${c.aA}`:''}`});
   }else{
-    factors.push({name:'📈 Forma Recente (U5)',imp:0,detail:ctx?'Sem série recente disponível':'Sem dados ESPN para esta liga'});
+    factors.push({name:'📈 Forma Recente (U5)',imp:0,detail:c.ctx?'Sem série recente disponível':'Sem dados ESPN/EuroLeague para esta liga'});
   }
 
   // 3) Lesões & Baixas
-  const hi=(ctx?.home?.injuries||[]).filter(x=>/out/i.test(x.status)).length;
-  const ai=(ctx?.away?.injuries||[]).filter(x=>/out/i.test(x.status)).length;
-  const hd=(ctx?.home?.injuries||[]).length-hi;
-  const ad=(ctx?.away?.injuries||[]).length-ai;
-  if(hi+ai+hd+ad>0){
-    let iAdj=0;
-    const netOut=ai-hi; // positivo favorece a equipa da casa
-    if(l.side==='home'||l.side==='dc1x')iAdj=clamp(netOut*0.012,-0.04,0.04);
-    else if(l.side==='away'||l.side==='dcx2')iAdj=clamp(-netOut*0.012,-0.04,0.04);
-    adj+=iAdj;
-    factors.push({name:'🚑 Lesões & Baixas',imp:iAdj,detail:`Casa: ${hi} out${hd?` / ${hd} dúv.`:''} · Fora: ${ai} out${ad?` / ${ad} dúv.`:''}`});
+  if(c.hi+c.ai+c.hd+c.ad>0){
+    factors.push({name:'🚑 Lesões & Baixas',imp:c.iAdj,detail:`Casa: ${c.hi} out${c.hd?` / ${c.hd} dúv.`:''} · Fora: ${c.ai} out${c.ad?` / ${c.ad} dúv.`:''}`});
   }else{
-    factors.push({name:'🚑 Lesões & Baixas',imp:0,detail:ctx?'Sem baixas relevantes reportadas':'Sem boletim médico publicado'});
+    factors.push({name:'🚑 Lesões & Baixas',imp:0,detail:c.ctx?'Sem baixas relevantes reportadas':'Sem boletim médico publicado'});
   }
 
   // 4) Casa / Fora & Estádio
-  const hRec=ctx?.home?.splitRec||ctx?.home?.record;
-  const aRec=ctx?.away?.splitRec||ctx?.away?.record;
-  factors.push({name:'🏟️ Casa/Fora & Local',imp:0,detail:`${ctx?.venue||'Local n/d'}${hRec||aRec?` · Casa ${hRec||'—'} vs Fora ${aRec||'—'}`:''}`});
+  const hRec=c.ctx?.home?.splitRec||c.ctx?.home?.record;
+  const aRec=c.ctx?.away?.splitRec||c.ctx?.away?.record;
+  factors.push({name:'🏟️ Casa/Fora & Local',imp:0,detail:`${c.ctx?.venue||'Local n/d'}${hRec||aRec?` · Casa ${hRec||'—'} vs Fora ${aRec||'—'}`:''}`});
 
   // 5) Árbitro
-  factors.push({name:'⚖️ Arbitragem',imp:0,detail:ctx?.referee?`Árbitro: ${ctx.referee}`:'Árbitro ainda não divulgado pela liga'});
+  factors.push({name:'⚖️ Arbitragem',imp:0,detail:c.ctx?.referee?`Árbitro: ${c.ctx.referee}`:'Árbitro ainda não divulgado pela liga'});
 
-  // 6) Consenso dos 5 Agentes
+  // 6) Consenso dos 5 Agentes (já considerando forma & lesões)
   const votes=agentVotesForLeg(l);
   factors.push({name:'🤖 Consenso Agentes',imp:votes.length>=2?0.008:votes.length===0?-0.008:0,detail:votes.length?`${votes.length}/5 aprovam (${votes.map(v=>v.icon).join(' ')})`:'0/5 agentes aprovam nos filtros atuais'});
 
-  const pAdj=clamp(l.p+adj,0.04,0.96);
-  const evAdj=pAdj*l.o-1;
-  return{l,pAdj,evAdj,adj,factors,votes,hasInjRisk:(l.side==='home'&&hi>=3)||(l.side==='away'&&ai>=3)};
+  return{l,pAdj:c.pAdj,evAdj:c.evAdj,adj:c.adj,factors,votes,hasInjRisk:(l.side==='home'&&c.hi>=3)||(l.side==='away'&&c.ai>=3)};
 }
 
 function simulateBetslip(legs, stake){

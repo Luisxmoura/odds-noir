@@ -72,3 +72,23 @@ test('multi-agente: revisão atualiza banca e reduz stake em drawdown', () => {
   assert.ok(valor.strategy.stakePct < initStake);
   assert.ok(valor.journal.length === 1);
 });
+
+test('multi-agente: forma recente e resultados ajustam EV e bloqueiam má série no conservador', () => {
+  const now = Date.now();
+  const future = new Date(now + 12 * 36e5).toISOString();
+  const cands = [
+    { key: 'cold:h2h:home:', eventId: 'cold', sport: 'F', league: 'EPL', home: 'Cold FC', away: 'Hot FC', commenceTime: future, market: 'h2h', side: 'home', odd: 1.55, pBase: 0.66, pModel: 0.66, ev: 0.023, refSource: 'Pinnacle', label: 'Cold FC' },
+    { key: 'hot:h2h:home:', eventId: 'hot', sport: 'F', league: 'EPL', home: 'Form FC', away: 'Slump FC', commenceTime: future, market: 'h2h', side: 'home', odd: 1.55, pBase: 0.64, pModel: 0.64, ev: -0.008, refSource: 'Pinnacle', label: 'Form FC' },
+  ];
+  const ctx = {
+    cold: { home: { form: 'LLLLL', avgF: 0.4, avgA: 2.2, injuries: [] }, away: { form: 'WWWWW', avgF: 2.4, avgA: 0.6, injuries: [] } },
+    hot: { home: { form: 'WWWWW', avgF: 2.6, avgA: 0.6, injuries: [] }, away: { form: 'LLLLL', avgF: 0.5, avgA: 2.1, injuries: [] } },
+  };
+  const st = createEmptyAgentsState();
+  const cons = st.agents.find((a) => a.id === 'conservador');
+  const res = selectAgentPicks(cons, cands, new Set(), now, ctx);
+  assert.equal(res.picks.length, 1);
+  assert.equal(res.picks[0].eventId, 'hot');
+  assert.ok(res.picks[0].ctxDelta > 0);
+  assert.ok(res.picks[0].formNote && res.picks[0].formNote.includes('VVVVV'));
+});

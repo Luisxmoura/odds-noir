@@ -3,9 +3,13 @@ import { fileURLToPath } from 'node:url';
 import { loadAgents, selectAgentPicks, reviewAllAgents } from './agents.mjs';
 
 // Modos:
-//   node scripts/fetch_odds.mjs           -> manhã: fecha resultados pendentes, recolhe odds e cria apostas do dia
-//   node scripts/fetch_odds.mjs --settle  -> fim do dia: verifica resultados, atualiza apostas e banca, agente aprende
+//   node scripts/fetch_odds.mjs                  -> manhã: fecha resultados, recolhe odds+contexto e cria apostas dos 5 agentes
+//   node scripts/fetch_odds.mjs --settle         -> fim do dia: verifica resultados, atualiza banca e agentes aprendem
+//   node scripts/fetch_odds.mjs --refresh-context -> atualiza apenas context.json (ESPN + EuroLeague, 0 créditos API)
 const SETTLE_ONLY = process.argv.includes('--settle');
+const REFRESH_CONTEXT_ONLY = process.argv.includes('--refresh-context');
+const EUROLEAGUE_GAMES_URL =
+  'https://feeds.incrowdsports.com/provider/euroleague-feeds/v2/competitions/E/seasons/E2026/games?limit=400';
 
 const API_BASE = 'https://api.the-odds-api.com/v4/sports';
 const KAMBI_TENNIS_URL =
@@ -497,7 +501,7 @@ function extractCandidateLegs(events, model) {
 // Ténis: só torneios com resultados verificáveis (ATP/WTA/United Cup). Exibições e ITF ficam de fora.
 const tennisVerifiable = (c) => c.sport !== 'T' || (/atp|wta|united cup|grand slam|davis|billie/i.test(c.league) && !/exhibition|itf|utr/i.test(c.league));
 
-function addDailySimulations(sim, agentsState, events) {
+function addDailySimulations(sim, agentsState, events, contextMatches = {}) {
   const today = new Date().toISOString().slice(0, 10);
   const candidates = extractCandidateLegs(events, sim.model);
   let totalPicks = 0;
@@ -521,7 +525,7 @@ function addDailySimulations(sim, agentsState, events) {
         .flatMap((t) => (t.legs || []).map((l) => l.eventId)),
     ]);
 
-    const { picks, tickets } = selectAgentPicks(agent, candidates, pendingForAgent, now);
+    const { picks, tickets } = selectAgentPicks(agent, candidates, pendingForAgent, now, contextMatches);
     if (picks.length) sim.picks.unshift(...picks);
     if (tickets.length) sim.tickets.unshift(...tickets);
     totalPicks += picks.length;
@@ -643,25 +647,139 @@ async function fetchOdds() {
   return events;
 }
 
-// ---------- Contexto real via ESPN (0 créditos na The Odds API) ----------
+// ---------- Contexto real via ESPN + EuroLeague oficial (0 créditos na The Odds API) ----------
+function fmtShortDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function euroNorm(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/milano/g, 'milan')
+    .replace(/munich/g, 'munchen')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\b(kk|bc|fc|cb|as|sk|bk|saski|pallacanestro|basketball|basket|club|de|the|meridianbet|mozzart|bet|fuzul|aktor|playtika|rapyd|ea7|emporio|armani|vitoria|gasteiz|belgrade|istanbul|athens|piraeus|kaunas|tel|aviv|munich|munchen|bologna|madrid|barcelona|lyon|villeurbanne)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function euroNamesMatch(a, b) {
+  if (namesMatch(a, b)) return true;
+  const na = euroNorm(a);
+  const nb = euroNorm(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  const A = na.split(' ').filter((w) => w.length >= 3);
+  const B = nb.split(' ').filter((w) => w.length >= 3);
+  return A.some((w) => B.includes(w));
+}
+
+async function fetchEuroleagueContext(events) {
+  const euEvents = events.filter((e) => e.sport_key === 'basketball_euroleague');
+  if (!euEvents.length) return {};
+  try {
+    const res = await fetch(EUROLEAGUE_GAMES_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return {};
+    const data = await res.json();
+    const played = (data?.data || [])
+      .filter((g) => g?.home?.name && g?.away?.name && (g.played || g.status === 'result' || (Number(g.home?.score) > 0 && Number(g.away?.score) > 0)))
+      .sort((a, b) => Date.parse(a.date || 0) - Date.parse(b.date || 0));
+    if (!played.length) return {};
+
+    const buildTeamStats = (teamName) => {
+      const myGames = [];
+      let wins = 0;
+      let losses = 0;
+      for (const g of played) {
+        const isH = euroNamesMatch(g.home.name, teamName);
+        const isA = !isH && euroNamesMatch(g.away.name, teamName);
+        if (!isH && !isA) continue;
+        const mySc = Number(isH ? g.home.score : g.away.score);
+        const opSc = Number(isH ? g.away.score : g.home.score);
+        if (!Number.isFinite(mySc) || !Number.isFinite(opSc)) continue;
+        const resL = mySc > opSc ? 'W' : mySc < opSc ? 'L' : 'D';
+        if (resL === 'W') wins++;
+        else if (resL === 'L') losses++;
+        myGames.push({
+          res: resL,
+          score: `${mySc}-${opSc}`,
+          opp: String(isH ? g.away.name : g.home.name).slice(0, 24),
+          ha: isH ? 'vs' : '@',
+          date: fmtShortDate(g.date),
+          mySc,
+          opSc,
+        });
+      }
+      if (!myGames.length) return null;
+      const tail = myGames.slice(-5);
+      const sumF = tail.reduce((s, x) => s + x.mySc, 0);
+      const sumA = tail.reduce((s, x) => s + x.opSc, 0);
+      return {
+        record: `${wins}-${losses}`,
+        splitRec: null,
+        form: tail.map((x) => x.res).join(''),
+        last5: tail.map((x) => `${x.res} ${x.score} ${x.ha} ${x.opp}${x.date ? ` (${x.date})` : ''}`),
+        recentGames: tail.map(({ res, score, opp, ha, date }) => ({ res, score, opp, ha, date })),
+        avgF: +(sumF / tail.length).toFixed(1),
+        avgA: +(sumA / tail.length).toFixed(1),
+        injuries: [],
+      };
+    };
+
+    const out = {};
+    for (const ev of euEvents) {
+      const home = buildTeamStats(ev.home_team);
+      const away = buildTeamStats(ev.away_team);
+      if (home || away) {
+        out[String(ev.id)] = {
+          venue: null,
+          referee: null,
+          source: 'EuroLeague Feed',
+          home,
+          away,
+        };
+      }
+    }
+    return out;
+  } catch (err) {
+    console.warn(`[AVISO] EuroLeague feed indisponível: ${redact(err.message || err)}`);
+    return {};
+  }
+}
+
 function parseEspnTeamStats(comp, sum, teamName, isHome) {
   const recs = Array.isArray(comp?.records) ? comp.records : [];
   const overall = recs.find((r) => /total|overall/i.test(r?.name || r?.type || ''))?.summary || recs[0]?.summary || null;
   const splitRec = isHome
     ? recs.find((r) => /home/i.test(r?.name || r?.type || ''))?.summary || null
     : recs.find((r) => /road|away/i.test(r?.name || r?.type || ''))?.summary || null;
-  const form = typeof comp?.form === 'string' && comp.form.trim() ? comp.form.trim().toUpperCase() : null;
+  let form = typeof comp?.form === 'string' && comp.form.trim() ? comp.form.trim().toUpperCase() : null;
 
   const l5Groups = Array.isArray(sum?.lastFiveGames) ? sum.lastFiveGames : [];
   const l5 = l5Groups.find((g) => namesMatch(g?.team?.displayName || g?.team?.shortDisplayName || '', teamName));
   const last5 = [];
+  const recentGames = [];
   let sumF = 0;
   let sumA = 0;
   let cntS = 0;
   for (const ev of (l5?.events || []).slice(0, 5)) {
     const gr = String(ev?.gameResult || '').toUpperCase();
     const sc = String(ev?.score || '').trim();
-    if (gr || sc) last5.push(`${gr} ${sc}`.trim());
+    const opp = String(ev?.opponent?.displayName || ev?.opponent?.abbreviation || '').slice(0, 24);
+    const ha = ev?.atVs === '@' ? '@' : 'vs';
+    const dt = fmtShortDate(ev?.gameDate);
+    if (gr || sc) {
+      last5.push(`${gr} ${sc}${opp ? ` ${ha} ${opp}` : ''}${dt ? ` (${dt})` : ''}`.trim());
+      recentGames.push({ res: gr || 'D', score: sc, opp, ha, date: dt });
+    }
     const m = sc.match(/(\d+)\s*-\s*(\d+)/);
     if (m) {
       const a = Number(m[1]);
@@ -675,6 +793,9 @@ function parseEspnTeamStats(comp, sum, teamName, isHome) {
         cntS += 1;
       }
     }
+  }
+  if (!form && recentGames.length) {
+    form = recentGames.map((g) => g.res).filter((r) => /[WDL]/.test(r)).join('') || null;
   }
 
   const injGroups = Array.isArray(sum?.injuries) ? sum.injuries : [];
@@ -693,6 +814,7 @@ function parseEspnTeamStats(comp, sum, teamName, isHome) {
     splitRec,
     form,
     last5,
+    recentGames,
     avgF: cntS ? +(sumF / cntS).toFixed(1) : null,
     avgA: cntS ? +(sumA / cntS).toFixed(1) : null,
     injuries,
@@ -806,12 +928,15 @@ async function fetchMatchContext(events) {
         matches[String(ev.id)] = {
           venue,
           referee,
+          source: 'ESPN',
           home: parseEspnTeamStats(homeComp, sum, ev.home_team, true),
           away: parseEspnTeamStats(awayComp, sum, ev.away_team, false),
         };
       })
     );
   }
+  const euMatches = await fetchEuroleagueContext(events);
+  Object.assign(matches, euMatches);
   return { at: Date.now(), matches };
 }
 
@@ -828,8 +953,21 @@ function trackShadow(shadow, legs) {
 }
 
 async function main() {
-  requireKey();
   const root = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url));
+  if (REFRESH_CONTEXT_ONLY) {
+    if (!existsSync(root('odds.json'))) {
+      console.error('Erro: odds.json não encontrado para --refresh-context.');
+      process.exit(1);
+    }
+    const oddsData = JSON.parse(readFileSync(root('odds.json'), 'utf8'));
+    const events = Array.isArray(oddsData?.events) ? oddsData.events : [];
+    const context = await fetchMatchContext(events);
+    writeJsonAtomic(root('context.json'), context, 0);
+    console.log(`Contexto atualizado (0 créditos API): ${Object.keys(context.matches).length}/${events.length} jogos (ESPN + EuroLeague).`);
+    return;
+  }
+
+  requireKey();
   const sim = loadSim(root('sim.json'));
   const agentsState = loadAgents(root('agents.json'));
 
@@ -863,8 +1001,11 @@ async function main() {
 
   if (!SETTLE_ONLY) {
     const events = await fetchOdds();
-    const r = addDailySimulations(sim, agentsState, events);
-    console.log(`Novas apostas multi-agente: +${r.addedPicks} simples, +${r.addedTickets} combinadas.`);
+    const context = await fetchMatchContext(events);
+    writeJsonAtomic(root('context.json'), context, 0);
+    console.log(`Contexto recolhido (ESPN + EuroLeague): ${Object.keys(context.matches).length} jogos (forma, últimos 5, lesões, estádio, árbitro).`);
+    const r = addDailySimulations(sim, agentsState, events, context.matches);
+    console.log(`Novas apostas multi-agente (com forma recente): +${r.addedPicks} simples, +${r.addedTickets} combinadas.`);
     for (const line of r.perAgentLog) console.log(`  ${line}`);
     // Atualiza contagem "pending" nos stats após adicionar apostas novas
     for (const ag of agentsState.agents) {
@@ -886,9 +1027,6 @@ async function main() {
       events,
     }, 0);
     console.log(`Odds recolhidas: ${events.length} jogos.`);
-    const context = await fetchMatchContext(events);
-    writeJsonAtomic(root('context.json'), context, 0);
-    console.log(`Contexto ESPN recolhido: ${Object.keys(context.matches).length} jogos (forma, lesões, estádio, árbitro).`);
   }
 
   sim.updatedAt = Date.now();
