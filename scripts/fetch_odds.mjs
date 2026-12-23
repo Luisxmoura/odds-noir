@@ -43,7 +43,8 @@ const BOOK_NAMES = {
 };
 
 const apiKey = (process.env.ODDS_API_KEY || '').trim();
-if (!apiKey) {
+function requireKey() {
+  if (apiKey) return;
   console.error('Erro: A variável de ambiente ODDS_API_KEY não está definida.');
   process.exit(1);
 }
@@ -89,9 +90,9 @@ async function apiGet(pathname, params = {}) {
 
 const isoWindow = (days) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 19) + 'Z';
 
-function writeJsonAtomic(path, data) {
+function writeJsonAtomic(path, data, indent = 2) {
   const tmp = `${path}.tmp`;
-  writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  writeFileSync(tmp, JSON.stringify(data, null, indent) + '\n', 'utf8');
   renameSync(tmp, path);
 }
 
@@ -132,7 +133,7 @@ function bucketKeysFor(m) {
 
 function calibrateProb(model, pBase, meta) {
   const p0 = clamp(pBase, 0.03, 0.97);
-  if (!model?.settledCount) return { p: p0, confAdj: 0 };
+  if (!(model?.settledCount >= 100)) return { p: p0, confAdj: 0 };
   const z = Math.log(p0 / (1 - p0));
   const slope = clamp(Number(model.slope) || 1, 0.7, 1.35);
   const bk = model.buckets || {};
@@ -177,7 +178,9 @@ function learnFromSettledPick(model, pick) {
 }
 
 // ---------- Verificação de resultados ----------
-function gradeOutcome(leg, hs, as) {
+export function gradeOutcome(leg, hs, as) {
+  // ténis: só temos o vencedor, não o total de jogos
+  if (leg.sport === 'T' && leg.market === 'totals') return 'VOID';
   if (!Number.isFinite(hs) || !Number.isFinite(as)) return null;
   if (leg.market === 'h2h') {
     if (leg.side === 'draw') return hs === as ? 'GREEN' : 'RED';
@@ -196,15 +199,19 @@ function gradeOutcome(leg, hs, as) {
   return null;
 }
 
-function namesMatch(a, b) {
+export function namesMatch(a, b, tennis = false) {
   const na = normName(a);
   const nb = normName(b);
   if (!na || !nb) return false;
-  if (na === nb || na.includes(nb) || nb.includes(na)) return true;
-  const ta = na.split(' ').filter((w) => w.length > 3);
-  const tb = nb.split(' ').filter((w) => w.length > 3);
-  // apelidos de jogadores ou nomes de clubes distintivos
-  return ta.length > 0 && ta[ta.length - 1] === tb[tb.length - 1];
+  if (na === nb) return true;
+  const A = na.split(' '), B = nb.split(' ');
+  if (tennis) return A.at(-1) === B.at(-1) && A[0][0] === B[0][0];
+  const [s, l] = A.length < B.length ? [A, B] : [B, A];
+  return s.join('').length > 3 && s.every((w) => l.includes(w));
+  
+  
+  
+  
 }
 
 async function fetchEspnScores(espnPath, yyyymmdd) {
@@ -236,7 +243,7 @@ async function fetchEspnScores(espnPath, yyyymmdd) {
         const hs = scoreOf(home);
         const as = scoreOf(away);
         if (hName && aName && Number.isFinite(hs) && Number.isFinite(as)) {
-          out.push({ home: hName, away: aName, homeScore: hs, awayScore: as, tennis: espnPath.startsWith('tennis') });
+          out.push({ date: Date.parse(comp.date || ev.date), home: hName, away: aName, homeScore: hs, awayScore: as, tennis: espnPath.startsWith('tennis') });
         }
       }
     }
@@ -268,11 +275,12 @@ async function settlePendingSimulations(sim) {
         if (!cache.has(key)) cache.set(key, await fetchEspnScores(p, d));
         const hit = (cache.get(key) || []).find(
           (g) =>
-            (namesMatch(g.home, it.home) && namesMatch(g.away, it.away)) ||
-            (namesMatch(g.home, it.away) && namesMatch(g.away, it.home))
+            !(Math.abs(g.date - t) > 12 * 36e5) &&
+            ((namesMatch(g.home, it.home, it.sport === 'T') && namesMatch(g.away, it.away, it.sport === 'T')) ||
+              (namesMatch(g.home, it.away, it.sport === 'T') && namesMatch(g.away, it.home, it.sport === 'T')))
         );
         if (hit) {
-          const swapped = !(namesMatch(hit.home, it.home) && namesMatch(hit.away, it.away));
+          const swapped = !(namesMatch(hit.home, it.home, it.sport === 'T') && namesMatch(hit.away, it.away, it.sport === 'T'));
           it._res = {
             hs: swapped ? hit.awayScore : hit.homeScore,
             as: swapped ? hit.homeScore : hit.awayScore,
@@ -285,7 +293,7 @@ async function settlePendingSimulations(sim) {
   }
 
   // 2) Restantes ligas da The Odds API: endpoint /scores (custa créditos, só se necessário)
-  const sports = [...new Set(items.filter((x) => !x._res && x.sportKey && x.sportKey !== 'tennis_live').map((x) => x.sportKey))];
+  const sports = SETTLE_ONLY ? [] : [...new Set(items.filter((x) => !x._res && x.sportKey && x.sportKey !== 'tennis_live').map((x) => x.sportKey))];
   const apiScores = new Map();
   for (const sk of sports) {
     try {
@@ -489,7 +497,9 @@ function addDailySimulations(sim, agent, events) {
       c.odd >= s.minOdd &&
       c.odd <= s.maxOdd &&
       c.pModel >= s.minProb &&
-      c.ev >= s.minEdge &&
+      c.ev > s.minEdge &&
+      c.refSource !== 'Power De-Vig' &&
+      !(c.sport === 'T' && c.market === 'totals') &&
       tennisVerifiable(c) &&
       !pendingEvents.has(c.eventId)
   );
@@ -658,7 +668,20 @@ async function fetchOdds() {
   return events;
 }
 
+// Todas as seleções analisadas: é com estas que o modelo aprende. close = última odd vista antes do jogo.
+function trackShadow(shadow, legs) {
+  const seen = new Map(shadow.map((x) => [x.key, x]));
+  const horizon = Date.now() + 48 * 36e5;
+  for (const c of legs) {
+    if (Date.parse(c.commenceTime) > horizon || (c.sport === 'T' && c.market === 'totals')) continue;
+    const old = seen.get(c.key);
+    if (old) { if (old.status === 'PENDING') old.close = c.odd; }
+    else shadow.unshift({ ...c, close: c.odd, stake: 1, status: 'PENDING', createdAt: Date.now() });
+  }
+}
+
 async function main() {
+  requireKey();
   const root = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url));
   const sim = loadSim(root('sim.json'));
   const agent = loadAgent(root('agent.json'));
@@ -667,7 +690,10 @@ async function main() {
   for (const p of sim.picks) if (!p.createdAt || p.createdAt < Date.parse('2026-12-23T13:30:00Z')) p.legacy = true;
 
   console.log(`Modo: ${SETTLE_ONLY ? 'FECHO DO DIA (resultados + banca + agente)' : 'MANHÃ (resultados + odds + novas apostas)'}`);
-  const settled = await settlePendingSimulations(sim);
+  // apostas reais liquidadas com um modelo descartável; a aprendizagem vem do registo completo
+  const settled = await settlePendingSimulations({ ...sim, model: { buckets: {} }, get bankCurrent() { return sim.bankCurrent; }, set bankCurrent(v) { sim.bankCurrent = v; } });
+  const shadow = existsSync(root('shadow.json')) ? JSON.parse(readFileSync(root('shadow.json'), 'utf8')) : [];
+  await settlePendingSimulations({ picks: shadow, tickets: [], bankCurrent: 0, model: sim.model });
   console.log(`Resultados: ${settled.length} apostas resolvidas. Banca simulada: ${sim.bankCurrent.toFixed(2)}€`);
   for (const x of settled) console.log(`  ${x.status.padEnd(5)} ${(x.label || x.title || '').slice(0, 60)} (${x.pnl >= 0 ? '+' : ''}${(+x.pnl).toFixed(2)}€)`);
 
@@ -687,6 +713,7 @@ async function main() {
     );
     const used = requestsUsed !== null ? Number(requestsUsed) : null;
     const rem = requestsRemaining !== null ? Number(requestsRemaining) : null;
+    trackShadow(shadow, extractCandidateLegs(events, sim.model));
     writeJsonAtomic(root('odds.json'), {
       at: Date.now(),
       quota: {
@@ -696,19 +723,22 @@ async function main() {
         lastCost: requestsLast !== null ? Number(requestsLast) : null,
       },
       events,
-    });
+    }, 0);
     console.log(`Odds recolhidas: ${events.length} jogos.`);
   }
 
   sim.updatedAt = Date.now();
   writeJsonAtomic(root('sim.json'), sim);
   writeJsonAtomic(root('agent.json'), agent);
+  writeJsonAtomic(root('shadow.json'), shadow.slice(0, 4000), 0);
+  const done = shadow.filter((x) => x.status !== 'PENDING' && x.close);
+  if (done.length) console.log(`CLV médio: ${((done.reduce((a, x) => a + x.odd / x.close - 1, 0) / done.length) * 100).toFixed(2)}% em ${done.length} seleções`);
   console.log(
     `Headers The Odds API — x-requests-used: ${requestsUsed ?? 'n/d'} | x-requests-remaining: ${requestsRemaining ?? 'n/d'}`
   );
 }
 
-main().catch((err) => {
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch((err) => {
   console.error(`Erro: ${redact(err.message || err)}`);
   process.exit(1);
 });

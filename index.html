@@ -589,4 +589,22 @@ Promise.all([
   }
   if(chg){build();status();render()}
 });
-</script></body></html>
+</script><style>.gm{border-top:2px solid;padding:10px 0}.od{display:flex;gap:6px;margin-top:6px}.od button{flex:1}.od button.sel{background:#ffd43b;color:#000}
+#slip{position:fixed;left:0;right:0;bottom:0;background:var(--bg,#111);border-top:4px solid #ffd43b;padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:9;max-height:45vh;overflow:auto}#slip:empty{display:none}</style>
+<div id="slip"></div>
+<script>
+(()=>{const sel=new Set,base=render;TABS.unshift('Jogos');tab='Jogos';
+const rank=l=>l.mkt==='Empate'?1:l.mkt==='Vencedor '+EV[l.e][1]?0:2;
+const b=(l,t)=>`<button data-o="${l.id}" class="${sel.has(l.id)?'sel':''}">${t} <b>${l.o.toFixed(2)}</b></button>`;
+function slip(){const c=LEGS.filter(l=>sel.has(l.id)),o=c.reduce((a,l)=>a*l.o,1),p=c.reduce((a,l)=>a*l.p,1);
+document.getElementById('slip').innerHTML=c.length?`<b>Boletim simulado (${c.length})</b>${c.map(l=>`<div class="m">${game(l.e)}: ${l.mkt} @${l.o.toFixed(2)}</div>`).join('')}<div>Odd ${o.toFixed(2)} · Prob. ${pc(p)} · EV ${pc(p*o-1)}</div><button data-r="${c.map(l=>l.id)}">Registar</button> <button data-o="">Limpar</button>`:'';
+document.body.style.paddingBottom=c.length?'45vh':''}
+render=function(){base();if(tab==='Jogos'){const g={};for(const l of LEGS)(g[l.e]||=[]).push(l);let last='';
+app.innerHTML=Object.entries(g).sort((a,c)=>String(LG[a[0]]).localeCompare(String(LG[c[0]]))).map(([e,ls])=>{const lg=LG[e]||SP[EV[e][0]],head=lg!==last?`<h3>${lg}</h3>`:'';last=lg;
+const w=ls.filter(l=>/^(Vencedor|Empate)/.test(l.mkt)).sort((x,y)=>rank(x)-rank(y)),t=ls.filter(l=>/^(Mais|Menos)/.test(l.mkt));
+return`${head}<div class="gm"><b>${game(e)}</b><div class="od">${w.map(l=>b(l,['1','X','2'][rank(l)])).join('')}</div>${t.length?`<div class="od">${t.map(l=>b(l,l.mkt)).join('')}</div>`:''}</div>`}).join('')||'<p>Sem jogos.</p>'}slip()};
+document.addEventListener('click',ev=>{const x=ev.target.closest('[data-o]');if(!x)return;const id=x.dataset.o,l=LEGS.find(q=>q.id===id);
+if(!id)sel.clear();else if(sel.has(id))sel.delete(id);else if(l){for(const q of LEGS)if(q.e===l.e)sel.delete(q.id);sel.add(id)}render()});
+render()})();
+</script>
+</body></html>

@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 export const DEFAULT_STRATEGY = {
   minProb: 0.4, // probabilidade mínima calibrada para apostar
-  minEdge: -0.02, // EV mínimo (odd melhor do mercado vs prob. sem margem)
+  minEdge: 0.005, // EV mínimo (odd melhor do mercado vs prob. sem margem)
   minOdd: 1.3,
   maxOdd: 3.2,
   stakePct: 0.01, // % da banca por aposta simples
@@ -35,6 +35,7 @@ export function loadAgent(path) {
       ...raw,
       strategy: { ...DEFAULT_STRATEGY, ...(raw.strategy || {}), weights: { ...(raw.strategy?.weights || {}) } },
       journal: Array.isArray(raw.journal) ? raw.journal : [],
+      ...(raw.strategy?.minEdge < 0.005 ? { strategy: { ...DEFAULT_STRATEGY, ...raw.strategy, minEdge: 0.005 } } : {}),
     };
   } catch {
     return base;
@@ -66,7 +67,7 @@ export function runDailyReview(agent, sim, settledNow) {
     g.st += Number(p.stake) || 1;
   }
   for (const [k, g] of Object.entries(seg)) {
-    if (g.n < 6) continue;
+    if (g.n < 30) continue;
     const roi = g.st ? g.pnl / g.st : 0;
     const old = s.weights[k] ?? 1;
     let nw = old;
@@ -88,7 +89,7 @@ export function runDailyReview(agent, sim, settledNow) {
     if (gap < -0.05) {
       const oe = s.minEdge;
       const op = s.minProb;
-      s.minEdge = +clamp(s.minEdge + 0.005, -0.03, 0.05).toFixed(3);
+      s.minEdge = +clamp(s.minEdge + 0.005, 0.005, 0.05).toFixed(3);
       s.minProb = +clamp(s.minProb + 0.01, 0.3, 0.6).toFixed(2);
       lessons.push(
         `O modelo foi otimista: ${act} green contra ${exp.toFixed(1)} esperados em ${recent.length} apostas. Passa a ser mais exigente.`
@@ -96,7 +97,7 @@ export function runDailyReview(agent, sim, settledNow) {
       changes.push(`EV mínimo ${pct(oe)} → ${pct(s.minEdge)} · Prob. mínima ${pct(op)} → ${pct(s.minProb)}`);
     } else if (gap > 0.05) {
       const oe = s.minEdge;
-      s.minEdge = +clamp(s.minEdge - 0.005, -0.03, 0.05).toFixed(3);
+      s.minEdge = +clamp(s.minEdge - 0.005, 0.005, 0.05).toFixed(3);
       lessons.push(
         `O modelo foi pessimista: ${act} green contra ${exp.toFixed(1)} esperados. Pode aceitar um pouco mais de apostas.`
       );
