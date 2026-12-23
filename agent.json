@@ -1,18 +1,48 @@
 {
-  "createdAt": 1798032802598,
+  "id": "valor",
+  "name": "Caçador de Valor",
+  "icon": "💎",
+  "color": "#10b981",
+  "role": "Apenas valor matemático (+EV) contra a Pinnacle e consenso de mercado.",
+  "bankStart": 100,
+  "bankCurrent": 100,
+  "stats": {
+    "greens": 0,
+    "reds": 0,
+    "voids": 0,
+    "pending": 3,
+    "staked": 0,
+    "pnl": 0,
+    "roi": 0,
+    "winRate": 0
+  },
   "strategy": {
-    "minProb": 0.4,
-    "minEdge": -0.02,
-    "minOdd": 1.3,
-    "maxOdd": 3.2,
-    "stakePct": 0.01,
-    "picksPerSport": 3,
+    "minProb": 0.34,
+    "minEdge": 0.012,
+    "minOdd": 1.45,
+    "maxOdd": 3.6,
+    "stakePct": 0.012,
+    "picksPerDay": 4,
+    "sports": [
+      "B",
+      "F",
+      "T"
+    ],
+    "mode": "singles",
     "weights": {}
   },
+  "bankHistory": [
+    {
+      "date": "2026-12-23",
+      "bank": 100,
+      "greens": 0,
+      "reds": 0
+    }
+  ],
   "journal": [
     {
       "date": "2026-12-23",
-      "at": 1798032802602,
+      "at": 1798039555884,
       "settled": 0,
       "greens": 0,
       "reds": 0,
@@ -20,13 +50,12 @@
       "pnl": 0,
       "bank": 100,
       "lessons": [
-        "Nenhuma aposta simulada terminou desde a última verificação.",
-        "Ainda só há 0 apostas resolvidas nos últimos 30 dias (mínimo 10 para recalibrar). O agente continua a recolher dados."
+        "Sem apostas liquidadas desde a última verificação.",
+        "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
       ],
       "changes": [
-        "Sem alterações à estratégia hoje."
+        "Estratégia mantida."
       ]
     }
-  ],
-  "updatedAt": 1798032802602
+  ]
 }

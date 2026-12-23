@@ -1,0 +1,306 @@
+{
+  "updatedAt": 1798039555884,
+  "agents": [
+    {
+      "id": "conservador",
+      "name": "O Conservador",
+      "icon": "🛡️",
+      "color": "#38bdf8",
+      "role": "Alta probabilidade e baixa variância em todos os desportos verificáveis.",
+      "bankStart": 100,
+      "bankCurrent": 100,
+      "stats": {
+        "greens": 0,
+        "reds": 0,
+        "voids": 0,
+        "pending": 3,
+        "staked": 0,
+        "pnl": 0,
+        "roi": 0,
+        "winRate": 0
+      },
+      "strategy": {
+        "minProb": 0.6,
+        "minEdge": -0.01,
+        "minOdd": 1.22,
+        "maxOdd": 1.75,
+        "stakePct": 0.015,
+        "picksPerDay": 3,
+        "sports": [
+          "B",
+          "F",
+          "T"
+        ],
+        "mode": "singles",
+        "weights": {}
+      },
+      "bankHistory": [
+        {
+          "date": "2026-12-23",
+          "bank": 100,
+          "greens": 0,
+          "reds": 0
+        }
+      ],
+      "journal": [
+        {
+          "date": "2026-12-23",
+          "at": 1798039555884,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 100,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "valor",
+      "name": "Caçador de Valor",
+      "icon": "💎",
+      "color": "#10b981",
+      "role": "Apenas valor matemático (+EV) contra a Pinnacle e consenso de mercado.",
+      "bankStart": 100,
+      "bankCurrent": 100,
+      "stats": {
+        "greens": 0,
+        "reds": 0,
+        "voids": 0,
+        "pending": 3,
+        "staked": 0,
+        "pnl": 0,
+        "roi": 0,
+        "winRate": 0
+      },
+      "strategy": {
+        "minProb": 0.34,
+        "minEdge": 0.012,
+        "minOdd": 1.45,
+        "maxOdd": 3.6,
+        "stakePct": 0.012,
+        "picksPerDay": 4,
+        "sports": [
+          "B",
+          "F",
+          "T"
+        ],
+        "mode": "singles",
+        "weights": {}
+      },
+      "bankHistory": [
+        {
+          "date": "2026-12-23",
+          "bank": 100,
+          "greens": 0,
+          "reds": 0
+        }
+      ],
+      "journal": [
+        {
+          "date": "2026-12-23",
+          "at": 1798039555884,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 100,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "futebol",
+      "name": "Especialista Futebol",
+      "icon": "⚽",
+      "color": "#22c55e",
+      "role": "Foco exclusivo em ligas europeias de futebol (1X2 e Mais/Menos golos).",
+      "bankStart": 100,
+      "bankCurrent": 100,
+      "stats": {
+        "greens": 0,
+        "reds": 0,
+        "voids": 0,
+        "pending": 3,
+        "staked": 0,
+        "pnl": 0,
+        "roi": 0,
+        "winRate": 0
+      },
+      "strategy": {
+        "minProb": 0.38,
+        "minEdge": 0.005,
+        "minOdd": 1.4,
+        "maxOdd": 3.2,
+        "stakePct": 0.012,
+        "picksPerDay": 3,
+        "sports": [
+          "F"
+        ],
+        "mode": "singles",
+        "weights": {}
+      },
+      "bankHistory": [
+        {
+          "date": "2026-12-23",
+          "bank": 100,
+          "greens": 0,
+          "reds": 0
+        }
+      ],
+      "journal": [
+        {
+          "date": "2026-12-23",
+          "at": 1798039555884,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 100,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "basket",
+      "name": "Especialista Basket",
+      "icon": "🏀",
+      "color": "#f97316",
+      "role": "Foco exclusivo em NBA e EuroLeague (Vencedor e Totais de pontos).",
+      "bankStart": 100,
+      "bankCurrent": 100,
+      "stats": {
+        "greens": 0,
+        "reds": 0,
+        "voids": 0,
+        "pending": 1,
+        "staked": 0,
+        "pnl": 0,
+        "roi": 0,
+        "winRate": 0
+      },
+      "strategy": {
+        "minProb": 0.44,
+        "minEdge": 0.003,
+        "minOdd": 1.35,
+        "maxOdd": 2.85,
+        "stakePct": 0.012,
+        "picksPerDay": 3,
+        "sports": [
+          "B"
+        ],
+        "mode": "singles",
+        "weights": {}
+      },
+      "bankHistory": [
+        {
+          "date": "2026-12-23",
+          "bank": 100,
+          "greens": 0,
+          "reds": 0
+        }
+      ],
+      "journal": [
+        {
+          "date": "2026-12-23",
+          "at": 1798039555884,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 100,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "combinadas",
+      "name": "Estrategista Combinadas",
+      "icon": "🎯",
+      "color": "#a855f7",
+      "role": "Constrói 1–2 bilhetes combinados diários (duplas/triplas sem correlação).",
+      "bankStart": 100,
+      "bankCurrent": 100,
+      "stats": {
+        "greens": 0,
+        "reds": 0,
+        "voids": 0,
+        "pending": 1,
+        "staked": 0,
+        "pnl": 0,
+        "roi": 0,
+        "winRate": 0
+      },
+      "strategy": {
+        "minProb": 0.52,
+        "minEdge": -0.005,
+        "minOdd": 1.22,
+        "maxOdd": 2.15,
+        "stakePct": 0.01,
+        "picksPerDay": 2,
+        "sports": [
+          "B",
+          "F",
+          "T"
+        ],
+        "mode": "combos",
+        "weights": {}
+      },
+      "bankHistory": [
+        {
+          "date": "2026-12-23",
+          "bank": 100,
+          "greens": 0,
+          "reds": 0
+        }
+      ],
+      "journal": [
+        {
+          "date": "2026-12-23",
+          "at": 1798039555884,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 100,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        }
+      ]
+    }
+  ]
+}
