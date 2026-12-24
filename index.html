@@ -535,6 +535,24 @@ html[data-theme="light"] .agent-spotlight{
 .follow-banner{padding:9px 12px;border-radius:10px;background:var(--g-bg);border:1px solid var(--g-bd);color:var(--g);font-size:12.5px;font-weight:600;margin-bottom:10px}
 .cmp-bank-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px dashed var(--line);font-size:12.5px;flex-wrap:wrap}
 .cmp-bank-row:first-of-type{border-top:0}
+.team-logo{width:18px;height:18px;object-fit:contain;flex-shrink:0;vertical-align:middle;border-radius:3px}
+.team-logo.lg{width:22px;height:22px}
+.team-inline{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.brain-box{background:var(--bg2);border:1px solid rgba(168,85,247,.28);border-radius:12px;padding:12px 14px;margin:10px 0}
+.brain-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:8px}
+.pillar-row{display:flex;flex-direction:column;gap:3px;font-size:11.5px}
+.pillar-hd{display:flex;justify-content:space-between;gap:6px;color:var(--ink2)}
+.pillar-bar{height:6px;border-radius:999px;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.pillar-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.pillar-bar i.hi{background:linear-gradient(90deg,#10b981,#34d399)}
+.pillar-bar i.lo{background:linear-gradient(90deg,#f59e0b,#f43f5e)}
+.mem-item{padding:6px 9px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:11.5px;margin-top:5px;border-left:3px solid var(--acc)}
+.mem-item.GREEN{border-left-color:var(--g)}
+.mem-item.RED{border-left-color:var(--red)}
+.aff-pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.aff-pill{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--line);background:var(--card)}
+.aff-pill.up{background:var(--g-bg);color:var(--g);border-color:var(--g-bd)}
+.aff-pill.dn{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
 
 @media (max-width:600px){
   .wrap{padding:0 12px}
@@ -906,13 +924,64 @@ function resetLocalAgentSim() {
   saveLocalAgentSim();
   render();
 }
-const agSegKey = p => `${p.sport}|${p.market === 'totals' ? 'totals' : p.market === 'dc' ? 'dc' : p.market === 'dnb' ? 'dnb' : 'h2h'}|${oddTier(p.odd || 1.8)}`;
+const agSegKey = p => `${p.sport}|${p.market === 'totals' ? 'totals' : p.market === 'dc' ? 'dc' : p.market === 'dnb' ? 'dnb' : p.market === 'spreads' ? 'spreads' : 'h2h'}|${oddTier(p.odd || 1.8)}`;
 const agSegLabel = k => {
   const [s, m, t] = String(k || '').split('|');
   const T = { fav: 'favoritos <1.50', mid: 'odds 1.50–2.15', dog: 'underdogs >2.15' };
-  const M = { totals: 'Totais', dc: 'Dupla Hipótese', dnb: 'Empate Anula', h2h: 'Vencedor' };
+  const M = { totals: 'Totais', dc: 'Dupla Hipótese', dnb: 'Empate Anula', spreads: 'Handicap/Spread', h2h: 'Vencedor' };
   return `${SP[s] || s} · ${M[m] || 'Vencedor'} · ${T[t] || t}`;
 };
+const PILLAR_META = [['form','Forma U5'],['off','Ataque / xG'],['def','Defesa'],['home','Fator Casa'],['inj','Boletim Médico'],['h2hRest','H2H / Fadiga']];
+function agentMerit(ag) {
+  const b = ag?.brain || {}, st = ag?.stats || {};
+  let m = 1.0;
+  if ((st.greens || 0) + (st.reds || 0) >= 3) m += clamp((+st.roi || 0) * 0.8, -0.20, 0.25);
+  if ((st.clvCount || 0) >= 3) m += clamp((+st.clvAvg || 0) * 2.5, -0.10, 0.15);
+  if ((b.evalCount || 0) >= 8 && b.brierMarket > 0) m += clamp((1 - b.brierModel / b.brierMarket) * 1.5, -0.15, 0.20);
+  return +clamp(m, 0.75, 1.50).toFixed(2);
+}
+const TEAM_LOGOS = {};
+function registerTeamLogo(name, sport, url) {
+  if (!name || !url || !/^https:\/\//i.test(url)) return;
+  const k1 = `${sport || ''}:${norm(name)}`;
+  const k2 = `${sport || ''}:${normMatchName(name)}`;
+  if (k1) TEAM_LOGOS[k1] = url;
+  if (k2) TEAM_LOGOS[k2] = url;
+}
+function rebuildTeamLogos() {
+  for (const k of Object.keys(TEAM_LOGOS)) delete TEAM_LOGOS[k];
+  for (const m of (liveScores || [])) {
+    if (m.homeLogo) registerTeamLogo(m.home, m.sport, m.homeLogo);
+    if (m.awayLogo) registerTeamLogo(m.away, m.sport, m.awayLogo);
+  }
+  for (const [evId, ctx] of Object.entries(matchContext || {})) {
+    const sp = EV[evId]?.[0] || '';
+    if (ctx?.home?.logo && EV[evId]?.[1]) registerTeamLogo(EV[evId][1], sp, ctx.home.logo);
+    if (ctx?.away?.logo && EV[evId]?.[2]) registerTeamLogo(EV[evId][2], sp, ctx.away.logo);
+  }
+}
+function findTeamLogo(name, sport) {
+  if (!name) return '';
+  const k1 = `${sport || ''}:${norm(name)}`;
+  if (TEAM_LOGOS[k1]) return TEAM_LOGOS[k1];
+  const nm = normMatchName(name);
+  const k2 = `${sport || ''}:${nm}`;
+  if (TEAM_LOGOS[k2]) return TEAM_LOGOS[k2];
+  if (nm.length >= 4) {
+    const pref = `${sport || ''}:`;
+    for (const [k, url] of Object.entries(TEAM_LOGOS)) {
+      if (!k.startsWith(pref)) continue;
+      const tk = k.slice(pref.length);
+      if (tk.length >= 4 && (tk.includes(nm) || nm.includes(tk))) return url;
+    }
+  }
+  return '';
+}
+function teamLogoHtml(name, sport, directUrl = '', size = 18) {
+  const url = (directUrl && /^https:\/\//i.test(directUrl)) ? directUrl : findTeamLogo(name, sport);
+  if (!url) return '';
+  return `<img src="${clean(url)}" alt="" class="team-logo${size >= 22 ? ' lg' : ''}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`;
+}
 function agentEligibleLegs() {
   const extraDcDnb = [];
   for (const arr of Object.values(EXTRA_LEGS)) {
@@ -1222,6 +1291,36 @@ function learnAgentFromSettlement(ag, settledItems, allItems) {
   }
 
   if (!changes.length) changes.push('Parâmetros globais mantidos.');
+  // Atualizar cérebro IA local (gradiente L2 + Brier + afinidade por liga + memória episódica)
+  const brain = (ag.brain = ag.brain || { pillarWeights: { form:1, off:1, def:1, home:1, inj:1, h2hRest:1 }, leagueWeights: {}, marketWeights: {}, brierModel: 0, brierMarket: 0, evalCount: 0, ownEvalCount: 0, shadowEvalCount: 0, episodicMemory: [] });
+  brain.pillarWeights = brain.pillarWeights || { form:1, off:1, def:1, home:1, inj:1, h2hRest:1 };
+  brain.leagueWeights = brain.leagueWeights || {};
+  brain.marketWeights = brain.marketWeights || {};
+  brain.episodicMemory = Array.isArray(brain.episodicMemory) ? brain.episodicMemory : [];
+  for (const x of settledItems) {
+    const y = x.status === 'GREEN' ? 1 : 0;
+    const pMod = clamp(+(x.pModel || 0.5), 0.03, 0.97);
+    const pMkt = clamp(+(x.pBase || (x.odd > 1.01 ? 1 / x.odd : pMod)), 0.03, 0.97);
+    const err = y - pMod;
+    brain.brierModel = +((brain.brierModel || 0) + (pMod - y) ** 2).toFixed(4);
+    brain.brierMarket = +((brain.brierMarket || 0) + (pMkt - y) ** 2).toFixed(4);
+    brain.evalCount = (brain.evalCount || 0) + 1;
+    brain.ownEvalCount = (brain.ownEvalCount || 0) + 1;
+    if (x.scouting?.pillars) {
+      for (const [pk] of PILLAR_META) {
+        const xk = clamp((+(x.scouting.pillars[pk] || 0)) * 18, -1, 1);
+        const wOld = +(brain.pillarWeights[pk] ?? 1);
+        brain.pillarWeights[pk] = +clamp(wOld + 0.22 * err * xk - 0.03 * (wOld - 1), 0.45, 1.85).toFixed(3);
+      }
+    }
+    if (x.league) brain.leagueWeights[x.league] = +clamp((brain.leagueWeights[x.league] ?? 1) + 0.08 * err, 0.7, 1.35).toFixed(3);
+    if (x.sport && x.market) brain.marketWeights[`${x.sport}|${x.market}`] = +clamp((brain.marketWeights[`${x.sport}|${x.market}`] ?? 1) + 0.08 * err, 0.7, 1.35).toFixed(3);
+    if ((x.status === 'RED' && pMod >= 0.55) || (x.status === 'GREEN' && (x.fundScore || 0) >= 60)) {
+      brain.episodicMemory.unshift({ date: today, status: x.status, league: x.league || SP[x.sport] || '', market: x.market || '', match: `${x.home || ''} - ${x.away || ''}`.trim(), odd: +(+x.odd || 0).toFixed(2), lesson: `${x.status === 'RED' ? 'Atenção' : 'Padrão validado'} em ${x.league || SP[x.sport] || ''} (${x.label || x.title || ''}) [simulado].` });
+    }
+  }
+  brain.episodicMemory = brain.episodicMemory.slice(0, 10);
+
   ag.journal = Array.isArray(ag.journal) ? ag.journal : [];
   ag.journal.unshift({
     date: today,
@@ -1408,7 +1507,7 @@ function parseWinRateClient(rec){
   if(tot<2)return null;
   return (pts[0]+(pts.length===3?0.4*pts[1]:0))/tot;
 }
-function evalLegContext(l){
+function evalLegContext(l, ag = null){
   const ctx=matchContext[l.e], sp=EV[l.e][0];
   const h=ctx?.home||{}, a=ctx?.away||{}, hs=h.stats||{}, as=a.stats||{};
   const dir=(l.side==='home'||l.side==='dc1x')?1:(l.side==='away'||l.side==='dcx2')?-1:0;
@@ -1459,8 +1558,14 @@ function evalLegContext(l){
       if(Number.isFinite(hFg)&&Number.isFinite(aFg))s+=clamp((hFg-aFg)/9,-1,1)*0.018;
       if(Number.isFinite(h3p)&&Number.isFinite(a3p)){s+=clamp((h3p-a3p)/8,-1,1)*0.016;reasons.push(`FG%/3P%: ${Number.isFinite(hFg)?hFg+'%/':''}${h3p}% vs ${Number.isFinite(aFg)?aFg+'%/':''}${a3p}%`)}
       if(Number.isFinite(hPpg)&&Number.isFinite(aPpg))s+=clamp((hPpg-aPpg)/22,-1,1)*0.012;
+      if(l.g==='spreads'&&l.line!=null&&Number.isFinite(hPpg)&&Number.isFinite(hOpp)&&Number.isFinite(aPpg)&&Number.isFinite(aOpp)){
+        const mEst=(hPpg-hOpp)-(aPpg-aOpp);
+        const eM=(l.side==='home'?mEst:-mEst)+Number(l.line);
+        s+=clamp(eM/16,-1,1)*0.024;
+        reasons.push(`Spread vs margem est.: ${eM>=0?'+':''}${eM.toFixed(1)} pts`);
+      }
       if(Number.isFinite(Number(hs.ast))&&Number.isFinite(Number(as.ast))&&Number.isFinite(Number(hs.tov))&&Number.isFinite(Number(as.tov)))s+=clamp(((Number(hs.ast)-Number(hs.tov))-(Number(as.ast)-Number(as.tov)))/12,-1,1)*0.008;
-      offAdj=clamp(s*dir,-0.035,0.035);
+      offAdj=clamp(s*(l.g==='spreads'?1:dir),-0.038,0.038);
     }
   }
 
@@ -1533,13 +1638,14 @@ function evalLegContext(l){
   }
   h2hRestAdj=clamp(h2hRestAdj,-0.030,0.030);
 
+  const pw=ag?.brain?.pillarWeights||{form:1,off:1,def:1,home:1,inj:1,h2hRest:1};
+  const weightedAdj=fAdj*(+pw.form||1)+offAdj*(+pw.off||1)+defAdj*(+pw.def||1)+homeAdj*(+pw.home||1)+iAdj*(+pw.inj||1)+h2hRestAdj*(+pw.h2hRest||1);
   const mAdj=offAdj+defAdj+homeAdj+h2hRestAdj;
-  const rawAdj=fAdj+offAdj+defAdj+homeAdj+iAdj+h2hRestAdj;
-  const dirScale=l.g==='dc'?0.72:l.g==='dnb'?0.88:1;
-  const adj=clamp(rawAdj*dirScale,-0.10,0.10);
+  const dirScale=l.g==='dc'?0.72:l.g==='dnb'?0.88:l.g==='spreads'?0.90:1;
+  const adj=clamp(weightedAdj*dirScale,-0.10,0.10);
   const pAdj=clamp(l.p+adj,0.04,0.96);
   const evAdj=pAdj*l.o-1;
-  const fundScore=Math.round(clamp(50+clamp(rawAdj,-0.10,0.10)*420,10,95));
+  const fundScore=Math.round(clamp(50+clamp(weightedAdj,-0.10,0.10)*420,10,95));
   const formNote=reasons.length?`${reasons.slice(0,3).join(' · ')} · Fund. ${fundScore}/100`:((hfStr||afStr)?`Casa ${ptForm(hfStr)||'—'} vs Fora ${ptForm(afStr)||'—'} · Fund. ${fundScore}/100`:null);
   const injurySummary=dir===1?(h.injuryImpact?.summary||null):dir===-1?(a.injuryImpact?.summary||null):null;
   return{ctx,sp,hfStr,afStr,hasAvgs,hF,hA,aF,aA,fAdj,offAdj,defAdj,homeAdj,h2hRestAdj,mAdj,iAdj,adj,pAdj,evAdj,fundScore,backedForm,backedInjScore,hInjScore,aInjScore,hi,ai,hd,ad,reasons,formNote,scouting:{fundScore,delta:+adj.toFixed(4),reasons:reasons.slice(0,4),injurySummary,pillars:{form:+fAdj.toFixed(4),off:+offAdj.toFixed(4),def:+defAdj.toFixed(4),home:+homeAdj.toFixed(4),inj:+iAdj.toFixed(4),h2hRest:+h2hRestAdj.toFixed(4)}}};
@@ -1548,12 +1654,12 @@ function evalLegContext(l){
 function scorePickForAgent(ag, l){
   const s=ag.strategy||{}, wts=s.weights||{};
   const sk=agSegKey({sport:EV[l.e][0],market:l.g,odd:l.o}), w=wts[sk]??1;
-  const c=evalLegContext(l);
+  const c=evalLegContext(l, ag);
   const fb=(c.fundScore-50)/500;
   return (c.evAdj*1.1+fb*1.5+c.pAdj*0.14)*w;
 }
 const oddTier = o => o<1.5?'fav':o<2.15?'mid':'dog';
-const bktKeys = m => [`sp:${m.sport}`,`sm:${m.market=='totals'?m.sport+'_totals_'+(m.side||'over'):m.market=='dc'?m.sport+'_dc':m.market=='dnb'?m.sport+'_dnb':m.sport+'_h2h'}`,`od:${oddTier(m.odd)}`];
+const bktKeys = m => [`sp:${m.sport}`,`sm:${m.market=='totals'?m.sport+'_totals_'+(m.side||'over'):m.market=='dc'?m.sport+'_dc':m.market=='dnb'?m.sport+'_dnb':m.market=='spreads'?m.sport+'_spreads':m.sport+'_h2h'}`,`od:${oddTier(m.odd)}`];
 function calibrate(pBase, meta){
   const p0=clamp(pBase,.03,.97),m=serverSim.model;
   if(!m||!(m.settledCount>=100))return{p:p0,delta:0,confAdj:0};
@@ -1834,6 +1940,8 @@ function parseEspnEvent(ev, meta) {
       league: meta.league,
       home: hName,
       away: aName,
+      homeLogo: home?.team?.logo || home?.team?.logos?.[0]?.href || '',
+      awayLogo: away?.team?.logo || away?.team?.logos?.[0]?.href || '',
       homeScore: hSc,
       awayScore: aSc,
       state,
@@ -2048,6 +2156,8 @@ function parseEuroleagueGames(data) {
       league: 'EuroLeague',
       home: String(g.home.name),
       away: String(g.away.name),
+      homeLogo: g.home?.imageUrls?.crest || '',
+      awayLogo: g.away?.imageUrls?.crest || '',
       homeScore: state === 'pre' ? '' : String(hs),
       awayScore: state === 'pre' ? '' : String(as),
       state,
@@ -2149,6 +2259,7 @@ async function fetchLiveScores(manualRefresh = false) {
       return a.state === 'post' ? tb - ta : ta - tb;
     });
     liveScoresAt = Date.now();
+    rebuildTeamLogos();
   } catch (e) {
     // manter últimos resultados em memória
   } finally {
@@ -2237,8 +2348,8 @@ function renderScoreCard(m, includeWinningOdds = false) {
       ${stBadge}
     </div>
     <div class="lcard-teams">
-      <div class="lcard-row ${hCls}"><span>${clean(m.home)}</span><span class="sc">${m.noScoreFeed || m.homeScore === '' ? '—' : clean(m.homeScore)}</span></div>
-      <div class="lcard-row ${aCls}"><span>${clean(m.away)}</span><span class="sc">${m.noScoreFeed || m.awayScore === '' ? '—' : clean(m.awayScore)}</span></div>
+      <div class="lcard-row ${hCls}"><span class="team-inline">${teamLogoHtml(m.home, m.sport, m.homeLogo, 18)}${clean(m.home)}</span><span class="sc">${m.noScoreFeed || m.homeScore === '' ? '—' : clean(m.homeScore)}</span></div>
+      <div class="lcard-row ${aCls}"><span class="team-inline">${teamLogoHtml(m.away, m.sport, m.awayLogo, 18)}${clean(m.away)}</span><span class="sc">${m.noScoreFeed || m.awayScore === '' ? '—' : clean(m.awayScore)}</span></div>
     </div>
     ${splitsHtml}
     ${winOddsHtml}
@@ -2440,24 +2551,25 @@ function renderJogos(){
     </button>`:''}
   </div>`;
 
-  // 👑 Aposta Ouro (Consenso 3+ Agentes + Fundamento alto)
+  // 👑 Aposta Ouro (Consenso Ponderado por Mérito + Fundamento alto)
   const goldCands = agentEligibleLegs().filter(l => !IN_PLAY_EVS.has(l.e) && l.p >= 0.30 && l.o <= 4.0).map(l => {
     const votes = agentVotesForLeg(l);
+    const meritSum = +votes.reduce((s, ag) => s + agentMerit(ag), 0).toFixed(2);
     const c = evalLegContext(l);
-    return { l, votes, c };
+    return { l, votes, meritSum, c };
   }).filter(x => x.votes.length >= 2);
-  goldCands.sort((a, b) => (b.votes.length - a.votes.length) || ((b.c.fundScore + b.c.evAdj * 300) - (a.c.fundScore + a.c.evAdj * 300)));
+  goldCands.sort((a, b) => (b.meritSum - a.meritSum) || ((b.c.fundScore + b.c.evAdj * 300) - (a.c.fundScore + a.c.evAdj * 300)));
   const goldPick = goldCands.find(x => x.votes.length >= 3 && x.c.fundScore >= 58) || goldCands.find(x => x.c.fundScore >= 55 && x.c.evAdj >= 0) || goldCands[0] || null;
   const goldHtml = goldPick ? `<div class="gold-pick-card">
     <div class="gold-pick-hd">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span style="font-weight:800;font-size:14.5px">👑 ${goldPick.votes.length >= 3 ? 'Aposta Ouro' : 'Destaque Consenso'}</span>
-        <span class="badge b-ok">${goldPick.votes.length}/5 agentes (${goldPick.votes.map(v=>v.icon).join(' ')})</span>
+        <span class="badge b-ok">${goldPick.votes.length}/5 agentes (${goldPick.votes.map(v=>v.icon).join(' ')}) · mérito ${goldPick.meritSum.toFixed(1)}</span>
         <span class="fund-pill ${goldPick.c.fundScore>=60?'high':''}">📊 Fund. ${goldPick.c.fundScore}/100</span>
       </div>
       <span class="odd-chip">@${goldPick.l.o.toFixed(2)}</span>
     </div>
-    <div style="font-size:14px;font-weight:700">${clean(goldPick.l.mkt)} <span class="m" style="font-weight:500">· ${ICO[EV[goldPick.l.e][0]]} ${clean(game(goldPick.l.e))} (${clean(LG[goldPick.l.e]||'')})</span></div>
+    <div style="font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${clean(goldPick.l.mkt)} <span class="m" style="font-weight:500;display:inline-flex;align-items:center;gap:5px">· ${teamLogoHtml(EV[goldPick.l.e][1],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.home?.logo,18)}${clean(EV[goldPick.l.e][1])} - ${teamLogoHtml(EV[goldPick.l.e][2],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.away?.logo,18)}${clean(EV[goldPick.l.e][2])} (${clean(LG[goldPick.l.e]||'')})</span></div>
     <div class="m" style="margin-top:3px">Prob. ajustada <b>${pc(goldPick.c.pAdj)}</b> · EV <b style="color:var(--g)">${sgn(goldPick.c.evAdj)}</b>${goldPick.c.reasons?.length?` · 🎯 ${clean(goldPick.c.reasons.slice(0,3).join(' · '))}`:''}</div>
     <div class="act-row" style="margin-top:8px">
       <button type="button" class="btn-pri" data-o="${goldPick.l.id}">${slipSel.has(goldPick.l.id)?'✓ No boletim':'+ Boletim'}</button>
@@ -2567,7 +2679,7 @@ function renderJogos(){
           <button type="button" class="btn-ai-mini" data-ask="${clean(game(e))}">✨ IA</button>
         </div>
         <div class="gcard-head-click" data-expand="${e}" title="Carrega para ver todas as odds e contexto">
-          <div class="gcard-teams"><span>${clean(EV[e][1])}${renderMiniForm(ctx?.home)}</span><span class="vs">vs</span><span>${clean(EV[e][2])}${renderMiniForm(ctx?.away)}</span></div>
+          <div class="gcard-teams"><span class="team-inline">${teamLogoHtml(EV[e][1],sp,ctx?.home?.logo,18)}${clean(EV[e][1])}${renderMiniForm(ctx?.home)}</span><span class="vs">vs</span><span class="team-inline">${teamLogoHtml(EV[e][2],sp,ctx?.away?.logo,18)}${clean(EV[e][2])}${renderMiniForm(ctx?.away)}</span></div>
           ${voteHtml}
         </div>
         <div class="od-row">${w.map(l=>oBtn(l, l.mkt==='Empate'?'X':(rank(l)===0?'1':'2'))).join('')}</div>
@@ -2640,7 +2752,7 @@ function renderGameExpanded(e, oBtn){
     const impLbl = imp.level==='alto'?'🔴 Impacto Alto':imp.level==='medio'?'🟡 Impacto Mod.':imp.level==='baixo'?'🟢 Baixo impacto':'✅ OK';
 
     return`<div class="ctx-box">
-      <h4>${isHome?'🏠':'✈️'} ${clean(label)} ${t.rank?`<span class="lg-tag">#${t.rank}</span>`:''}</h4>
+      <h4 style="display:flex;align-items:center;gap:6px">${teamLogoHtml(label,sp,t.logo,22)}${clean(label)} ${t.rank?`<span class="lg-tag">#${t.rank}</span>`:''}</h4>
       <div class="m">Registo: <b>${clean(t.record||'—')}</b>${t.splitRec?` · ${isHome?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}${t.restLabel?` · <span class="${t.isB2B||t.isCongested?'b2b-pill':''}">${clean(t.restLabel)}</span>`:''}</div>
       ${fStr?renderFormBadges(fStr):''}
       ${statsGrid}
@@ -2801,7 +2913,7 @@ function renderCombinadas(){
           <div class="m" style="margin-bottom:6px">Prob. conjunta <b>${pc(c.pModel||0)}</b> · EV ${sgn(c.ev||0)}</div>
           ${(c.legs||[]).map(l => {
             const ic = l.status==='GREEN'?'🟢':l.status==='RED'?'🔴':l.status==='VOID'?'⚪':'⏳';
-            return `<div class="leg ${l.sport}"><div><b>${ic} ${clean(l.label)}</b><div class="m">${ICO[l.sport]||''} ${clean(l.home)} - ${clean(l.away)} · ${whenShort(l.commenceTime)}${l.score?` · 🏁 <b>${clean(l.score)}</b>`:''}</div></div><span class="odd-chip">@${(+l.odd).toFixed(2)}</span></div>`;
+            return `<div class="leg ${l.sport}"><div><b>${ic} ${clean(l.label)}</b><div class="m" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">${teamLogoHtml(l.home,l.sport,'',18)}${clean(l.home)} - ${teamLogoHtml(l.away,l.sport,'',18)}${clean(l.away)} · ${whenShort(l.commenceTime)}${l.score?` · 🏁 <b>${clean(l.score)}</b>`:''}</div></div><span class="odd-chip">@${(+l.odd).toFixed(2)}</span></div>`;
           }).join('')}
         </div>`;
       }).join('');
@@ -2817,7 +2929,7 @@ function renderCombinadas(){
     const badge=ce>0?`<span class="badge b-ok">💎 EV ${sgn(ce)} · Stake ${(kelly(p,o,.125,i==4?.005:.01)*cash()).toFixed(2)}€</span>`:ce>=-.05?`<span class="badge b-fair">✅ Equilibrada (${sgn(ce)})</span>`:`<span class="badge b-bad">Margem ${sgn(ce)}</span>`;
     return`<div class="card k${i}">
       <div class="row" style="margin-top:0"><b>#${i+1} ${n}</b><span class="odd-chip">@${o.toFixed(2)}</span></div>
-      ${c.map(l=>`<div class="leg ${EV[l.e][0]}"><div><a data-x="${l.id}" href="#">${clean(l.mkt)}</a> ${aiChip(l)}<div class="m">${tag(l.e)} <b>${clean(game(l.e))}</b></div><div class="m">${clean(l.why)}</div></div><span class="odd-chip">@${l.o.toFixed(2)}</span></div>`).join('')}
+      ${c.map(l=>`<div class="leg ${EV[l.e][0]}"><div><a data-x="${l.id}" href="#">${clean(l.mkt)}</a> ${aiChip(l)}<div class="m" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">${tag(l.e)} ${teamLogoHtml(EV[l.e][1],EV[l.e][0],matchContext[l.e]?.home?.logo,18)}<b>${clean(EV[l.e][1])}</b> - ${teamLogoHtml(EV[l.e][2],EV[l.e][0],matchContext[l.e]?.away?.logo,18)}<b>${clean(EV[l.e][2])}</b></div><div class="m">${clean(l.why)}</div></div><span class="odd-chip">@${l.o.toFixed(2)}</span></div>`).join('')}
       ${same?'<span class="badge b-bad">Correlacionada (mesmo jogo)</span>':`<div class="m">Prob. conjunta <b>${pc(p)}</b></div><div class="pb"><i style="width:${Math.min(100,p*100)}%"></i></div><div class="m">Confiança <b>${conf}%</b></div><div class="pb conf"><i style="width:${clamp(conf,0,100)}%"></i></div>${badge}`}
       <div class="act-row"><button type="button" class="btn-pri" data-addcombo="${c.map(l=>l.id)}">+ Boletim</button><button type="button" data-r="${c.map(l=>l.id)}">+ Banca</button></div>
     </div>`;
@@ -2992,6 +3104,30 @@ function renderAgentes(){
     const wts = Object.entries(s.weights||{}).filter(([,v])=>Math.abs(v-1)>.005);
     const lrn = selAgent.learning || {};
     const hf = lrn.highFund, lf = lrn.lowFund;
+    const br = selAgent.brain || {};
+    const pw = br.pillarWeights || {};
+    const brCnt = br.evalCount || 0;
+    const brBrier = brCnt > 0 ? (br.brierModel / brCnt) : null;
+    const brMkt = brCnt > 0 ? (br.brierMarket / brCnt) : null;
+    const brBetter = brBrier != null && brMkt != null && brBrier < brMkt;
+    const lwEntries = Object.entries(br.leagueWeights || {}).filter(([,v])=>Math.abs(v-1)>=0.008).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    const mwEntries = Object.entries(br.marketWeights || {}).filter(([,v])=>Math.abs(v-1)>=0.008).sort((a,b)=>b[1]-a[1]).slice(0,6);
+    const memList = (br.episodicMemory || []).slice(0, 5);
+    const brainHtml = `<div class="brain-box">
+      <div class="row" style="margin:0 0 4px">
+        <b>🧠 Cérebro &amp; Aprendizagem IA (Gradiente L2 + Shadow)</b>
+        <span class="badge ${brBetter?'b-ok':'b-fair'}">${brBrier!=null?`Brier ${brBrier.toFixed(3)} vs ${brMkt.toFixed(3)} Merc.`:'A aguardar amostras'}</span>
+      </div>
+      <div class="m">Treinado em <b>${br.ownEvalCount||0}</b> apostas próprias + <b>${br.shadowEvalCount||0}</b> observadas (shadow) · Mérito no consenso: <b>${agentMerit(selAgent).toFixed(2)}×</b></div>
+      <div class="brain-grid">${PILLAR_META.map(([k,lbl])=>{
+        const v = +(pw[k] ?? 1);
+        const pctW = clamp(((v - 0.45) / (1.85 - 0.45)) * 100, 5, 100);
+        const cls = v >= 1.15 ? 'hi' : v <= 0.88 ? 'lo' : '';
+        return `<div class="pillar-row"><div class="pillar-hd"><span>${lbl}</span><b>${v.toFixed(2)}×</b></div><div class="pillar-bar"><i class="${cls}" style="width:${pctW.toFixed(0)}%"></i></div></div>`;
+      }).join('')}</div>
+      ${(lwEntries.length||mwEntries.length)?`<div style="margin-top:8px"><div class="m"><b>Especialização aprendida (ligas &amp; mercados):</b></div><div class="aff-pills">${lwEntries.map(([k,v])=>`<span class="aff-pill ${v>1?'up':'dn'}">${clean(k)} ${v>1?'↑':'↓'} ${(+v).toFixed(2)}</span>`).join('')}${mwEntries.map(([k,v])=>{const [spK,mkK]=k.split('|');return `<span class="aff-pill ${v>1?'up':'dn'}">${ICO[spK]||''} ${clean(mkK)} ${v>1?'↑':'↓'} ${(+v).toFixed(2)}</span>`}).join('')}</div></div>`:''}
+      ${memList.length?`<div style="margin-top:8px"><div class="m"><b>Memória episódica (post-mortem):</b></div>${memList.map(m=>`<div class="mem-item ${m.status}">${m.status==='GREEN'?'🟢':'🔴'} <b>${clean(m.match||m.league)}</b> <span class="m">(${clean(m.date)} · @${(+m.odd||0).toFixed(2)})</span> — ${clean(m.lesson)}</div>`).join('')}</div>`:''}
+    </div>`;
     const isC = s.mode === 'combos';
     const stakeBaseEur = Math.max(isC?4:5, Math.min(isC?8:10, (+selAgent.bankCurrent||100) * (+s.stakePct || (isC?0.055:0.07))));
     detailHtml = `<div class="card" style="border-left-color:${selAgent.color||'var(--acc)'};margin-bottom:14px">
@@ -3003,6 +3139,7 @@ function renderAgentes(){
         <div class="kpi"><small>Odds aceites</small><b>${(+s.minOdd||1).toFixed(2)}–${(+s.maxOdd||3).toFixed(2)}</b></div>
         <div class="kpi"><small>Stake dinâmica</small><b>${((s.stakePct||(isC?0.055:0.07))*100).toFixed(1)}%</b><small>~${stakeBaseEur.toFixed(1)}€ (${isC?'4€–8€':'5€–10€'})</small></div>
       </div>
+      ${brainHtml}
       ${(hf?.n||lf?.n)?`<div class="m" style="margin:6px 0">🎯 <b>Aprendizagem por Fundamento:</b> Fund. ≥60: <b>${hf.w||0}/${hf.n||0}</b> (${(hf.pnl||0)>=0?'+':''}${(hf.pnl||0).toFixed(2)}€) · Fund. &lt;60: <b>${lf.w||0}/${lf.n||0}</b> (${(lf.pnl||0)>=0?'+':''}${(lf.pnl||0).toFixed(2)}€) · Atualizações: <b>${lrn.totalUpdates||0}</b></div>`:''}
       ${hist.length>1?`<div class="m"><b>Evolução da banca</b></div><div class="spark">${hist.slice(-24).map(h=>`<i style="height:${maxB>minB?15+85*(h.bank-minB)/(maxB-minB):60}%" title="${h.date}: ${(+h.bank).toFixed(2)}€"></i>`).join('')}</div>`:''}
       ${wts.length?`<div class="bkt-grid">${wts.map(([k,v])=>`<div class="bkt"><b>${clean(agSegLabel(k))}</b><div class="m">Peso ${(+v).toFixed(2)} ${v<1?'↓':'↑'}</div></div>`).join('')}</div>`:''}
@@ -3056,7 +3193,7 @@ function renderAgentes(){
     const clvPill = clvVal != null && Math.abs(clvVal) >= 0.001
       ? `<span class="clv-pill ${clvVal>=0?'pos':'neg'}" title="Closing Line Value vs odd de fecho">CLV ${sgn(clvVal)}${clvClose?` (@${(+clvClose).toFixed(2)})`:''}</span>`
       : '';
-    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${fundPillHtml} ${formPillHtml} ${clvPill}</div>${scoutLine?`<div class="m" style="font-size:11.5px">🎯 ${clean(scoutLine)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b>${stkPill}</span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
+    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> ${teamLogoHtml(x.home,x.sport,'',18)}<b>${clean(x.home)}</b> - ${teamLogoHtml(x.away,x.sport,'',18)}<b>${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${fundPillHtml} ${formPillHtml} ${clvPill}</div>${scoutLine?`<div class="m" style="font-size:11.5px">🎯 ${clean(scoutLine)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b>${stkPill}</span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
   }).join('');
 
   return`<div class="row" style="margin:0 0 12px">
@@ -4205,7 +4342,7 @@ Promise.all([
     chg=true;
   }
   if(chg){
-    build();render();
+    build();rebuildTeamLogos();render();
     updateAiSub();
   }
 });

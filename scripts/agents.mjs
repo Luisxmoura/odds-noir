@@ -6,11 +6,13 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const pct = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
 
 export const oddTier = (o) => (o < 1.5 ? 'fav' : o < 2.15 ? 'mid' : 'dog');
-export const segKey = (p) => `${p.sport}|${p.market === 'totals' ? 'totals' : p.market === 'dc' ? 'dc' : p.market === 'dnb' ? 'dnb' : 'h2h'}|${oddTier(p.odd)}`;
+export const segKey = (p) => `${p.sport}|${p.market === 'totals' ? 'totals' : p.market === 'dc' ? 'dc' : p.market === 'dnb' ? 'dnb' : p.market === 'spreads' ? 'spreads' : 'h2h'}|${oddTier(p.odd)}`;
 
 const SPORT = { B: 'Basquetebol', F: 'Futebol', T: 'Ténis' };
-const MKT = { h2h: 'Vencedor', totals: 'Totais', dc: 'Dupla Hipótese', dnb: 'Empate Anula' };
+const MKT = { h2h: 'Vencedor', totals: 'Totais', dc: 'Dupla Hipótese', dnb: 'Empate Anula', spreads: 'Handicap/Spread' };
 const TIER = { fav: 'favoritos <1.50', mid: 'odds 1.50–2.15', dog: 'underdogs >2.15' };
+export const PILLAR_KEYS = ['form', 'off', 'def', 'home', 'inj', 'h2hRest'];
+export const PILLAR_LABELS = { form: 'Forma U5', off: 'Ataque/xG', def: 'Defesa', home: 'Fator Casa', inj: 'Boletim Médico', h2hRest: 'H2H/Fadiga' };
 export function segLabel(k) {
   const [s, m, t] = k.split('|');
   return `${SPORT[s] || s} · ${MKT[m] || m} · ${TIER[t] || t}`;
@@ -22,7 +24,8 @@ export const AGENT_PROFILES = [
     name: 'O Conservador',
     icon: '🛡️',
     color: '#38bdf8',
-    role: 'Alta probabilidade e baixa variância em todos os desportos verificáveis.',
+    role: 'Alta probabilidade, proteção contra empate (1X/X2/DNB) e baixa variância.',
+    basePillarWeights: { form: 1.15, off: 0.95, def: 1.25, home: 1.15, inj: 1.35, h2hRest: 1.20 },
     baseStrategy: {
       minProb: 0.6,
       minEdge: -0.01,
@@ -40,7 +43,8 @@ export const AGENT_PROFILES = [
     name: 'Caçador de Valor',
     icon: '💎',
     color: '#10b981',
-    role: 'Apenas valor matemático (+EV) contra a Pinnacle e consenso de mercado.',
+    role: 'Especialista em +EV, CLV, Steam Moves e ineficiências de mercado.',
+    basePillarWeights: { form: 0.85, off: 1.05, def: 1.00, home: 0.90, inj: 1.30, h2hRest: 1.15 },
     baseStrategy: {
       minProb: 0.34,
       minEdge: 0.012,
@@ -59,6 +63,7 @@ export const AGENT_PROFILES = [
     icon: '⚽',
     color: '#22c55e',
     role: 'Foco exclusivo em ligas europeias de futebol (1X2, Dupla Hipótese 1X/X2, DNB e Mais/Menos golos).',
+    basePillarWeights: { form: 1.05, off: 1.30, def: 1.25, home: 1.25, inj: 1.10, h2hRest: 0.95 },
     baseStrategy: {
       minProb: 0.38,
       minEdge: 0.005,
@@ -76,7 +81,8 @@ export const AGENT_PROFILES = [
     name: 'Especialista Basket',
     icon: '🏀',
     color: '#f97316',
-    role: 'Foco exclusivo em NBA e EuroLeague (Vencedor e Totais de pontos).',
+    role: 'Foco exclusivo em NBA e EuroLeague (Vencedor, Spreads NBA e Totais de pontos).',
+    basePillarWeights: { form: 0.80, off: 1.30, def: 1.15, home: 1.05, inj: 1.45, h2hRest: 1.45 },
     baseStrategy: {
       minProb: 0.44,
       minEdge: 0.003,
@@ -94,7 +100,8 @@ export const AGENT_PROFILES = [
     name: 'Estrategista Combinadas',
     icon: '🎯',
     color: '#a855f7',
-    role: 'Constrói 1–2 bilhetes combinados diários (duplas/triplas sem correlação).',
+    role: 'Constrói 1–2 bilhetes combinados diários (duplas/triplas sem correlação com 1X/X2).',
+    basePillarWeights: { form: 1.10, off: 1.05, def: 1.15, home: 1.15, inj: 1.25, h2hRest: 1.15 },
     baseStrategy: {
       minProb: 0.52,
       minEdge: -0.005,
@@ -108,6 +115,23 @@ export const AGENT_PROFILES = [
     },
   },
 ];
+
+function createEmptyBrain(profile) {
+  return {
+    pillarWeights: { ...(profile?.basePillarWeights || { form: 1, off: 1, def: 1, home: 1, inj: 1, h2hRest: 1 }) },
+    leagueWeights: {},
+    marketWeights: {},
+    brierModel: 0,
+    brierMarket: 0,
+    logLossModel: 0,
+    logLossMarket: 0,
+    evalCount: 0,
+    ownEvalCount: 0,
+    shadowEvalCount: 0,
+    episodicMemory: [],
+    trainedIds: [],
+  };
+}
 
 function createAgentEntry(profile) {
   return {
@@ -139,6 +163,7 @@ function createAgentEntry(profile) {
       totalUpdates: 0,
       lastLearnedAt: null,
     },
+    brain: createEmptyBrain(profile),
     bankHistory: [],
     journal: [],
   };
@@ -164,6 +189,8 @@ export function loadAgents(path) {
       // Migrar automaticamente a escala antiga (1%–2%) para gestão 5€–10€ sem perder bancas nem histórico
       const migratedStake = Number.isFinite(prevStake) && prevStake >= 0.035 ? prevStake : profile.baseStrategy.stakePct;
       const baseLearning = createAgentEntry(profile).learning;
+      const baseBrain = createEmptyBrain(profile);
+      const prevBrain = prev.brain || {};
       return {
         ...createAgentEntry(profile),
         ...prev,
@@ -185,6 +212,15 @@ export function loadAgents(path) {
           ...(prev.learning || {}),
           highFund: { ...baseLearning.highFund, ...(prev.learning?.highFund || {}) },
           lowFund: { ...baseLearning.lowFund, ...(prev.learning?.lowFund || {}) },
+        },
+        brain: {
+          ...baseBrain,
+          ...prevBrain,
+          pillarWeights: { ...baseBrain.pillarWeights, ...(prevBrain.pillarWeights || {}) },
+          leagueWeights: { ...(prevBrain.leagueWeights || {}) },
+          marketWeights: { ...(prevBrain.marketWeights || {}) },
+          episodicMemory: Array.isArray(prevBrain.episodicMemory) ? prevBrain.episodicMemory : [],
+          trainedIds: Array.isArray(prevBrain.trainedIds) ? prevBrain.trainedIds : [],
         },
         stats: { ...createAgentEntry(profile).stats, ...(prev.stats || {}) },
         bankHistory: Array.isArray(prev.bankHistory) ? prev.bankHistory : [],
@@ -245,7 +281,7 @@ function parseWinRate(rec) {
  * Fator Casa/Fora, Classificação e Impacto Real do Boletim Médico) e
  * calcula o ajuste de probabilidade/EV + Score Fundamental (0–100).
  */
-export function computeContextAdjustment(candidate, ctx) {
+export function computeContextAdjustment(candidate, ctx, agent = null) {
   if (!ctx) {
     return {
       pAdj: candidate.pModel,
@@ -347,10 +383,16 @@ export function computeContextAdjustment(candidate, ctx) {
       if (Number.isFinite(hPpg) && Number.isFinite(aPpg)) {
         s += clamp((hPpg - aPpg) / 22, -1, 1) * 0.012;
       }
+      if (candidate.market === 'spreads' && candidate.line != null && Number.isFinite(hPpg) && Number.isFinite(hOpp) && Number.isFinite(aPpg) && Number.isFinite(aOpp)) {
+        const marginEst = (hPpg - hOpp) - (aPpg - aOpp);
+        const edgeMargin = (side === 'home' ? marginEst : -marginEst) + Number(candidate.line);
+        s += clamp(edgeMargin / 16, -1, 1) * 0.024;
+        reasons.push(`Spread vs margem est.: ${edgeMargin >= 0 ? '+' : ''}${edgeMargin.toFixed(1)} pts`);
+      }
       if (Number.isFinite(Number(hs.ast)) && Number.isFinite(Number(as.ast)) && Number.isFinite(Number(hs.tov)) && Number.isFinite(Number(as.tov))) {
         s += clamp(((Number(hs.ast) - Number(hs.tov)) - (Number(as.ast) - Number(as.tov))) / 12, -1, 1) * 0.008;
       }
-      offDelta = clamp(s * dir, -0.035, 0.035);
+      offDelta = clamp(s * (candidate.market === 'spreads' ? 1 : dir), -0.038, 0.038);
     }
   }
 
@@ -449,12 +491,20 @@ export function computeContextAdjustment(candidate, ctx) {
   }
   h2hRestDelta = clamp(h2hRestDelta, -0.030, 0.030);
 
+  const pw = agent?.brain?.pillarWeights || { form: 1, off: 1, def: 1, home: 1, inj: 1, h2hRest: 1 };
+  const weightedDelta =
+    formDelta * Number(pw.form ?? 1) +
+    offDelta * Number(pw.off ?? 1) +
+    defDelta * Number(pw.def ?? 1) +
+    homeDelta * Number(pw.home ?? 1) +
+    injDelta * Number(pw.inj ?? 1) +
+    h2hRestDelta * Number(pw.h2hRest ?? 1);
   const rawDelta = formDelta + offDelta + defDelta + homeDelta + injDelta + h2hRestDelta;
-  const dirScale = candidate.market === 'dc' ? 0.72 : candidate.market === 'dnb' ? 0.88 : 1;
-  const delta = clamp(rawDelta * dirScale, -0.10, 0.10);
+  const dirScale = candidate.market === 'dc' ? 0.72 : candidate.market === 'dnb' ? 0.88 : candidate.market === 'spreads' ? 0.90 : 1;
+  const delta = clamp(weightedDelta * dirScale, -0.10, 0.10);
   const pAdj = +clamp(Number(candidate.pModel) + delta, 0.04, 0.96).toFixed(4);
   const evAdj = +(pAdj * Number(candidate.odd) - 1).toFixed(4);
-  const fundScore = Math.round(clamp(50 + clamp(rawDelta, -0.10, 0.10) * 420, 10, 95));
+  const fundScore = Math.round(clamp(50 + clamp(weightedDelta, -0.10, 0.10) * 420, 10, 95));
 
   const avgTxtH = h.avgF != null && h.avgA != null ? ` (${h.avgF}-${h.avgA})` : '';
   const avgTxtA = a.avgF != null && a.avgA != null ? ` (${a.avgF}-${a.avgA})` : '';
@@ -528,26 +578,45 @@ export function computeDynamicStake(agent, candidate, bank = 100, isCombo = fals
   return { stake, stakePctEff: +effPct.toFixed(4), tier, stakeReason };
 }
 
+export function computeAgentMerit(agent) {
+  const b = agent?.brain || {};
+  const st = agent?.stats || {};
+  let merit = 1.0;
+  if ((st.greens || 0) + (st.reds || 0) >= 3) merit += clamp((Number(st.roi) || 0) * 0.8, -0.20, 0.25);
+  if ((st.clvCount || 0) >= 3) merit += clamp((Number(st.clvAvg) || 0) * 2.5, -0.10, 0.15);
+  if ((b.evalCount || 0) >= 8 && b.brierMarket > 0) {
+    const bss = 1 - b.brierModel / b.brierMarket;
+    merit += clamp(bss * 1.5, -0.15, 0.20);
+  }
+  return +clamp(merit, 0.75, 1.50).toFixed(3);
+}
+
 /**
  * Seleciona apostas (simples ou combinadas) para um único agente,
- * avaliando os 6 pilares fundamentais (não apenas as odds!).
+ * avaliando os 7 pilares com pesos próprios aprendidos (brain.pillarWeights),
+ * afinidade por liga/mercado e deteção de Steam Moves.
  */
-export function selectAgentPicks(agent, candidates, existingPendingEvents = new Set(), now = Date.now(), contextMatches = {}) {
+export function selectAgentPicks(agent, candidates, existingPendingEvents = new Set(), now = Date.now(), contextMatches = {}, shadowOpenMap = {}) {
   const s = agent.strategy;
   const max72 = now + 72 * 36e5;
   const max96 = now + 96 * 36e5;
 
   const enriched = candidates.map((c) => {
     const ctx = contextMatches?.[c.eventId];
-    const adj = computeContextAdjustment(c, ctx);
+    const adj = computeContextAdjustment(c, ctx, agent);
+    const openOdd = shadowOpenMap?.[c.key];
+    const steamDrop = openOdd > 1.01 && c.odd > 1.01 ? (openOdd / c.odd - 1) : 0;
+    const reasons = [...(adj.scouting?.reasons || [])];
+    if (steamDrop >= 0.04) reasons.push(`📉 Steam ${(steamDrop * 100).toFixed(1)}% (${openOdd.toFixed(2)}→${c.odd.toFixed(2)})`);
     return {
       ...c,
       pModel: adj.pAdj,
       ev: adj.evAdj,
       ctxDelta: adj.delta,
       fundScore: adj.fundScore,
-      scouting: adj.scouting,
+      scouting: adj.scouting ? { ...adj.scouting, reasons: reasons.slice(0, 4) } : null,
       formNote: adj.formNote,
+      _steamDrop: steamDrop,
       _backedForm: adj.backedForm,
       _backedInjScore: adj.backedInjScore,
       _hasCtx: Boolean(ctx),
@@ -559,6 +628,8 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
     if (!Number.isFinite(startMs) || startMs > horizon || startMs < now + 20 * 60 * 1000) return false;
     if (!s.sports.includes(c.sport)) return false;
     if (!isVerifiableCandidate(c)) return false;
+    // Spreads são especialidade do Basket (e Valor se tiver forte +EV)
+    if (c.market === 'spreads' && agent.id !== 'basket' && !(agent.id === 'valor' && c.ev >= 0.03)) return false;
     if (c.odd < s.minOdd || c.odd > s.maxOdd) return false;
     if (c.pModel < s.minProb) return false;
     if (c.ev < s.minEdge) return false;
@@ -586,22 +657,27 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
     pool = enriched.filter((c) => baseFilter(c, max96));
   }
 
+  const lwMap = agent?.brain?.leagueWeights || {};
+  const mwMap = agent?.brain?.marketWeights || {};
   const ranked = pool
     .map((c) => {
       const w = segWeight(agent, c);
+      const lw = clamp(Number(lwMap[c.league] ?? 1), 0.70, 1.35);
+      const mw = clamp(Number(mwMap[`${c.sport}|${c.market}`] ?? 1), 0.70, 1.35);
+      const steamBonus = agent.id === 'valor' && c._steamDrop >= 0.04 ? Math.min(0.06, c._steamDrop * 0.5) : 0;
       const fundBonus = (c.fundScore - 50) / 500;
-      let score = (c.ev * 1.1 + fundBonus * 1.5 + c.pModel * 0.14) * w;
-      if (agent.id === 'conservador') score = (c.pModel * 0.65 + c.ev * 0.45 + fundBonus * 1.4) * w;
-      if (agent.id === 'valor') score = (c.ev * 1.7 + fundBonus * 1.1 + c.pModel * 0.08) * w;
-      if (agent.id === 'futebol' || agent.id === 'basket') score = (c.ev * 1.0 + fundBonus * 1.8 + c.pModel * 0.18) * w;
-      if (agent.id === 'combinadas') score = (c.pModel * 0.55 + c.ev * 0.6 + fundBonus * 1.3) * w;
+      let score = (c.ev * 1.1 + fundBonus * 1.5 + c.pModel * 0.14 + steamBonus) * w * lw * mw;
+      if (agent.id === 'conservador') score = (c.pModel * 0.65 + c.ev * 0.45 + fundBonus * 1.4 + (c.market === 'dc' || c.market === 'dnb' ? 0.02 : 0)) * w * lw * mw;
+      if (agent.id === 'valor') score = (c.ev * 1.7 + fundBonus * 1.1 + c.pModel * 0.08 + steamBonus) * w * lw * mw;
+      if (agent.id === 'futebol' || agent.id === 'basket') score = (c.ev * 1.0 + fundBonus * 1.8 + c.pModel * 0.18) * w * lw * mw;
+      if (agent.id === 'combinadas') score = (c.pModel * 0.55 + c.ev * 0.6 + fundBonus * 1.3 + (c.market === 'dc' ? 0.015 : 0)) * w * lw * mw;
       return { ...c, _w: w, _score: score };
     })
     .filter((c) => c._w >= 0.35)
     .sort((a, b) => b._score - a._score);
 
   const bank = Math.max(20, Number(agent.bankCurrent) || 100);
-  const strip = ({ _w, _score, _backedForm, _backedInjScore, _hasCtx, ...rest }) => rest;
+  const strip = ({ _w, _score, _steamDrop, _backedForm, _backedInjScore, _hasCtx, ...rest }) => rest;
 
   if (s.mode === 'combos') {
     const uniqueLegs = [];
@@ -688,12 +764,28 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
  * Revisão diária para todos os agentes: atualiza bancas próprias, estatísticas,
  * aprendizagem por segmento, calibração global, gestão de drawdown e diário.
  */
-export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.now()) {
+export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.now(), opts = {}) {
   const day = new Date(now).toISOString().slice(0, 10);
   const allPicks = Array.isArray(sim?.picks) ? sim.picks : [];
   const allTickets = Array.isArray(sim?.tickets) ? sim.tickets : [];
+  const shadowList = Array.isArray(opts?.shadow) ? opts.shadow : [];
+  const ctxMap = opts?.contextMatches || {};
+  const brier = (p, y) => (clamp(p, 0.02, 0.98) - y) ** 2;
+  const logLoss = (p, y) => {
+    const q = clamp(p, 0.02, 0.98);
+    return -(y * Math.log(q) + (1 - y) * Math.log(1 - q));
+  };
 
   for (const agent of agentsState.agents) {
+    const profile = AGENT_PROFILES.find((p) => p.id === agent.id) || AGENT_PROFILES[0];
+    const brain = (agent.brain ||= createEmptyBrain(profile));
+    brain.pillarWeights = { ...(profile.basePillarWeights || {}), ...(brain.pillarWeights || {}) };
+    brain.leagueWeights = brain.leagueWeights || {};
+    brain.marketWeights = brain.marketWeights || {};
+    brain.episodicMemory = Array.isArray(brain.episodicMemory) ? brain.episodicMemory : [];
+    const trainedSet = new Set(Array.isArray(brain.trainedIds) ? brain.trainedIds : []);
+    const basePW = profile.basePillarWeights || { form: 1, off: 1, def: 1, home: 1, inj: 1, h2hRest: 1 };
+
     const myItems = [
       ...allPicks.filter((p) => (p.agentId || (p.legacy ? null : 'valor')) === agent.id),
       ...allTickets.filter((t) => (t.agentId || (t.legacy ? null : 'combinadas')) === agent.id),
@@ -721,7 +813,7 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
     const clvBeatRate = clvCount ? +(clvItems.filter((v) => v > 0).length / clvCount).toFixed(4) : 0;
     agent.stats = { greens, reds, voids, pending, staked, pnl, roi, winRate, clvAvg, clvCount, clvBeatRate };
 
-    // Aprendizagem diária ativa (online + últimos 30 dias)
+    // Aprendizagem diária ativa (online + gradiente L2 + Shadow Learning + últimos 30 dias)
     const s = agent.strategy;
     const isCombo = s.mode === 'combos';
     const recent = done.filter((x) => (x.settledAt || 0) > now - 30 * 864e5);
@@ -732,9 +824,74 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
       (x) => !x.legacy && (x.agentId || (x.legs ? 'combinadas' : 'valor')) === agent.id
     );
 
-    // 1) Aprendizagem imediata a cada aposta fechada (não espera por 15 jogos!)
-    for (const p of mySettledNow) {
-      if (p.legs || (p.status !== 'GREEN' && p.status !== 'RED')) continue;
+    let ownTrainedThisRun = 0;
+    let shadowTrainedThisRun = 0;
+
+    const trainOneSample = (sample, sampleId, lrWeight, isShadow) => {
+      if (trainedSet.has(sampleId)) return false;
+      const y = sample.status === 'GREEN' ? 1 : 0;
+      const pMod = clamp(Number(sample.pModel) || 0.5, 0.03, 0.97);
+      const pMkt = clamp(Number(sample.pBase) || (Number(sample.odd) > 1.01 ? 1 / Number(sample.odd) : pMod), 0.03, 0.97);
+      const err = y - pMod; // gradiente da regressão logística: (y - pHat) * feature
+
+      // Atualizar Brier & Log-Loss acumulados (IA vs Mercado)
+      brain.brierModel = +(brain.brierModel + brier(pMod, y)).toFixed(6);
+      brain.brierMarket = +(brain.brierMarket + brier(pMkt, y)).toFixed(6);
+      brain.logLossModel = +(brain.logLossModel + logLoss(pMod, y)).toFixed(6);
+      brain.logLossMarket = +(brain.logLossMarket + logLoss(pMkt, y)).toFixed(6);
+      brain.evalCount = (brain.evalCount || 0) + 1;
+      if (isShadow) brain.shadowEvalCount = (brain.shadowEvalCount || 0) + 1;
+      else brain.ownEvalCount = (brain.ownEvalCount || 0) + 1;
+
+      // Descida de gradiente nos pesos dos 7 pilares com regularização L2 em direção ao prior especialista
+      const pillars = sample.scouting?.pillars || (sample.eventId && ctxMap[sample.eventId] ? computeContextAdjustment(sample, ctxMap[sample.eventId], agent).scouting?.pillars : null);
+      if (pillars) {
+        const etaP = 0.22 * lrWeight;
+        const l2 = 0.03 * lrWeight;
+        for (const k of PILLAR_KEYS) {
+          const xk = clamp((Number(pillars[k]) || 0) * 18, -1, 1);
+          const wOld = Number(brain.pillarWeights[k] ?? basePW[k] ?? 1);
+          const wPrior = Number(basePW[k] ?? 1);
+          const wNew = +clamp(wOld + etaP * err * xk - l2 * (wOld - wPrior), 0.45, 1.85).toFixed(3);
+          brain.pillarWeights[k] = wNew;
+        }
+      }
+
+      // Afinidade por liga e por tipo de mercado (com regularização L2 para 1.0)
+      const eta = 0.08 * lrWeight;
+      const l2m = 0.015 * lrWeight;
+      if (sample.league) {
+        const oldL = Number(brain.leagueWeights[sample.league] ?? 1);
+        brain.leagueWeights[sample.league] = +clamp(oldL + eta * err - l2m * (oldL - 1), 0.70, 1.35).toFixed(3);
+      }
+      if (sample.sport && sample.market) {
+        const mk = `${sample.sport}|${sample.market}`;
+        const oldM = Number(brain.marketWeights[mk] ?? 1);
+        brain.marketWeights[mk] = +clamp(oldM + eta * err - l2m * (oldM - 1), 0.70, 1.35).toFixed(3);
+      }
+
+      trainedSet.add(sampleId);
+      return true;
+    };
+
+    // 1) Treino próprio completo (inclui backfill imediato das apostas já fechadas!)
+    for (const p of done) {
+      if (p.legs) {
+        if (trainOneSample(p, `tk:${p.id}`, 0.7, false)) {
+          ownTrainedThisRun++;
+          for (const sl of p.legs) {
+            if (sl.status === 'GREEN' || sl.status === 'RED') {
+              const sk = segKey(sl);
+              const old = Number(s.weights[sk] ?? 1);
+              s.weights[sk] = +clamp(old + (sl.status === 'GREEN' ? 0.04 : -0.05), 0.40, 1.55).toFixed(3);
+            }
+          }
+        }
+        continue;
+      }
+      const pId = `own:${p.id}`;
+      if (!trainOneSample(p, pId, 1.0, false)) continue;
+      ownTrainedThisRun++;
       const k = segKey(p);
       const old = Number(s.weights[k] ?? 1);
       const nw = +clamp(old + (p.status === 'GREEN' ? 0.04 : -0.05), 0.40, 1.55).toFixed(3);
@@ -742,9 +899,42 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
         s.weights[k] = nw;
         changes.push(`${segLabel(k)}: peso ${old.toFixed(2)} → ${nw.toFixed(2)} ${nw > old ? '↑' : '↓'} (${p.status})`);
       }
+      // Memória episódica estruturada (RED inesperado ou forte GREEN fundamentado)
+      const pEst = Number(p.pModel) || 0.5;
+      if ((p.status === 'RED' && pEst >= 0.55) || (p.status === 'GREEN' && (p.fundScore || 0) >= 60)) {
+        const why = (p.scouting?.reasons || []).slice(0, 2).join(' · ') || `${p.league || p.sport} · odd @${(+p.odd).toFixed(2)}`;
+        const lesson = p.status === 'RED'
+          ? `Atenção em ${p.league || SPORT[p.sport]} (${MKT[p.market] || p.market}): falhou com prob. ${Math.round(pEst * 100)}% (${why}).`
+          : `Padrão validado em ${p.league || SPORT[p.sport]} (${MKT[p.market] || p.market}): acerto com Fund. ${p.fundScore} (${why}).`;
+        brain.episodicMemory.unshift({
+          date: day,
+          status: p.status,
+          league: p.league || SPORT[p.sport],
+          market: MKT[p.market] || p.market,
+          match: `${p.home || ''} - ${p.away || ''}`.trim(),
+          odd: +Number(p.odd || 0).toFixed(2),
+          lesson,
+        });
+      }
     }
 
-    // 2) Reforço por ROI do segmento nos últimos 30 dias (a partir de 4 apostas)
+    // 2) Aprendizagem Observacional (Shadow Learning — peso 0.25, sem tocar na banca)
+    for (const sh of shadowList) {
+      if (!sh || (sh.status !== 'GREEN' && sh.status !== 'RED')) continue;
+      if (!s.sports.includes(sh.sport)) continue;
+      if (agent.id === 'conservador' && Number(sh.odd) > 1.85) continue;
+      if (agent.id === 'valor' && Number(sh.ev || 0) < -0.01) continue;
+      const shId = `sh:${sh.key || `${sh.eventId}:${sh.market}:${sh.side}`}`;
+      if (trainOneSample(sh, shId, 0.25, true)) shadowTrainedThisRun++;
+    }
+
+    if (ownTrainedThisRun || shadowTrainedThisRun) {
+      changes.push(`🧠 Gradiente IA: +${ownTrainedThisRun} aposta(s) própria(s) e +${shadowTrainedThisRun} observada(s) (shadow)`);
+    }
+    brain.episodicMemory = brain.episodicMemory.slice(0, 10);
+    brain.trainedIds = [...trainedSet].slice(-800);
+
+    // 3) Reforço por ROI do segmento nos últimos 30 dias (a partir de 4 apostas)
     const seg = {};
     for (const p of recent) {
       if (p.legs) continue;
@@ -768,7 +958,7 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
       }
     }
 
-    // 3) Calibração global do agente (a partir de 4 apostas)
+    // 4) Calibração global do agente (a partir de 4 apostas)
     if (recent.length >= 4) {
       const exp = recent.reduce((a, p) => a + (Number(p.pModel) || 0.5), 0);
       const act = recent.filter((p) => p.status === 'GREEN').length;
@@ -791,11 +981,16 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
     } else {
       lessons.push(`${recent.length}/4 apostas resolvidas nos últimos 30 dias para recalibração global.`);
     }
+    if (brain.evalCount >= 4 && brain.brierMarket > 0) {
+      const bm = (brain.brierModel / brain.evalCount).toFixed(3);
+      const bp = (brain.brierMarket / brain.evalCount).toFixed(3);
+      lessons.push(`Brier IA ${bm} vs Mercado ${bp} (${brain.ownEvalCount} próprias + ${brain.shadowEvalCount} observadas).`);
+    }
     if (clvCount >= 2) {
       lessons.push(`CLV médio: ${clvAvg >= 0 ? '+' : ''}${(clvAvg * 100).toFixed(1)}% em ${clvCount} apostas (${Math.round(clvBeatRate * 100)}% acima do fecho).`);
     }
 
-    // 4) Gestão dinâmica 5%–10%: protege em drawdown (>12%) e acelera em lucro consistente
+    // 5) Gestão dinâmica 5%–10%: protege em drawdown (>12%) e acelera em lucro consistente
     const peak = Math.max(
       agent.bankStart,
       agent.bankCurrent,
@@ -816,7 +1011,7 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
       changes.push(`Stake base ${(oldStake * 100).toFixed(1)}% → ${(s.stakePct * 100).toFixed(1)}%`);
     }
 
-    // 5) Memória de aprendizagem por Fundamento (alto vs baixo)
+    // 6) Memória de aprendizagem por Fundamento (alto vs baixo)
     const highFund = { n: 0, w: 0, pnl: 0 };
     const lowFund = { n: 0, w: 0, pnl: 0 };
     for (const x of done) {
@@ -828,8 +1023,8 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
     agent.learning = {
       highFund,
       lowFund,
-      totalUpdates: (agent.learning?.totalUpdates || 0) + (mySettledNow.length ? 1 : 0),
-      lastLearnedAt: mySettledNow.length ? now : (agent.learning?.lastLearnedAt || null),
+      totalUpdates: (agent.learning?.totalUpdates || 0) + (ownTrainedThisRun + shadowTrainedThisRun > 0 ? 1 : 0),
+      lastLearnedAt: ownTrainedThisRun + shadowTrainedThisRun > 0 ? now : (agent.learning?.lastLearnedAt || null),
     };
 
     // 6) Resumo das apostas resolvidas nesta execução (sem apagar o histórico real do mesmo dia!)

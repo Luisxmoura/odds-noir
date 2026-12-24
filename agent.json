@@ -3,7 +3,7 @@
   "name": "Caçador de Valor",
   "icon": "💎",
   "color": "#10b981",
-  "role": "Apenas valor matemático (+EV) contra a Pinnacle e consenso de mercado.",
+  "role": "Especialista em +EV, CLV, Steam Moves e ineficiências de mercado.",
   "bankStart": 100,
   "bankCurrent": 101.77,
   "stats": {
@@ -15,8 +15,8 @@
     "pnl": 1.77,
     "roi": 0.885,
     "winRate": 1,
-    "clvAvg": 0,
-    "clvCount": 0,
+    "clvAvg": -0.0175,
+    "clvCount": 3,
     "clvBeatRate": 0
   },
   "strategy": {
@@ -32,7 +32,10 @@
       "T"
     ],
     "mode": "singles",
-    "weights": {}
+    "weights": {
+      "B|h2h|fav": 1.04,
+      "B|h2h|dog": 1.04
+    }
   },
   "learning": {
     "highFund": {
@@ -45,8 +48,73 @@
       "w": 2,
       "pnl": 1.77
     },
-    "totalUpdates": 0,
-    "lastLearnedAt": null
+    "totalUpdates": 1,
+    "lastLearnedAt": 1798125342684
+  },
+  "brain": {
+    "pillarWeights": {
+      "form": 0.859,
+      "off": 1.08,
+      "def": 1.003,
+      "home": 0.934,
+      "inj": 1.31,
+      "h2hRest": 1.197
+    },
+    "leagueWeights": {
+      "Basketball Euroleague": 0.976,
+      "NBA": 1.026
+    },
+    "marketWeights": {
+      "B|h2h": 1.05,
+      "B|totals": 0.95
+    },
+    "brierModel": 8.232993,
+    "brierMarket": 8.232993,
+    "logLossModel": 23.400098,
+    "logLossMarket": 23.400098,
+    "evalCount": 37,
+    "ownEvalCount": 2,
+    "shadowEvalCount": 35,
+    "episodicMemory": [],
+    "trainedIds": [
+      "own:sim_1798032803479_doobh",
+      "own:sim_1798032803479_zefbp",
+      "sh:1331ce0cfba4f97459eee111124cdf66:totals:under:234.5",
+      "sh:1331ce0cfba4f97459eee111124cdf66:totals:over:234.5",
+      "sh:e98182283bdfd957bebeb75f998a8bd0:totals:over:223.5",
+      "sh:2e586aeb4e336bdecc29a43d15e1d1e4:totals:over:226.5",
+      "sh:a215e7359254ae74596ad8c6867202ab:totals:over:227.5",
+      "sh:f566c9b3cf70295263ff224411c34bfb:totals:under:218.5",
+      "sh:f280078e36ae003a2ac61fc8b38f3855:totals:under:225.5",
+      "sh:eb98535bebbe883e46240dc1f45a5edb:totals:under:224.5",
+      "sh:2a5d8e5f45c66e05e35455d5727d5b50:h2h:away:",
+      "sh:b48e8349e06cffe540043192e4c7feff:h2h:away:",
+      "sh:a38517f74a493b79e407dbf89f0bce7c:h2h:away:",
+      "sh:96aba148fffa0868573aac962fceef19:h2h:home:",
+      "sh:e60a9e243e59673a6ae00d21b177e423:h2h:away:",
+      "sh:1331ce0cfba4f97459eee111124cdf66:h2h:home:",
+      "sh:1331ce0cfba4f97459eee111124cdf66:h2h:away:",
+      "sh:7ad4333a30fe80a84de777d5dd36bf15:h2h:home:",
+      "sh:7ad4333a30fe80a84de777d5dd36bf15:h2h:away:",
+      "sh:e98182283bdfd957bebeb75f998a8bd0:h2h:away:",
+      "sh:2e586aeb4e336bdecc29a43d15e1d1e4:totals:over:227.5",
+      "sh:2e586aeb4e336bdecc29a43d15e1d1e4:h2h:away:",
+      "sh:2e586aeb4e336bdecc29a43d15e1d1e4:h2h:home:",
+      "sh:a215e7359254ae74596ad8c6867202ab:h2h:home:",
+      "sh:f566c9b3cf70295263ff224411c34bfb:h2h:away:",
+      "sh:f566c9b3cf70295263ff224411c34bfb:h2h:home:",
+      "sh:f1da6293477b9faa2c3a31ffa5fbf3f4:h2h:away:",
+      "sh:f280078e36ae003a2ac61fc8b38f3855:h2h:home:",
+      "sh:f280078e36ae003a2ac61fc8b38f3855:h2h:away:",
+      "sh:affeb76a197c29ca2f630ff87615cc1b:h2h:away:",
+      "sh:b1e9a52f3e419403923222a22a6927ad:h2h:home:",
+      "sh:69f628aec5d6e8c8d01f3ed078188c6e:h2h:home:",
+      "sh:eb98535bebbe883e46240dc1f45a5edb:h2h:home:",
+      "sh:338167cb668384462a7a143b13009b8f:h2h:home:",
+      "sh:338167cb668384462a7a143b13009b8f:h2h:away:",
+      "sh:27f9cdb61e3a6efa81053e42f017fbf4:h2h:away:",
+      "sh:27f9cdb61e3a6efa81053e42f017fbf4:h2h:home:"
+    ]
   },
   "bankHistory": [
     {
@@ -65,7 +133,7 @@
   "journal": [
     {
       "date": "2026-12-24",
-      "at": 1798118039366,
+      "at": 1798125342684,
       "settled": 5,
       "greens": 4,
       "reds": 1,
@@ -74,11 +142,15 @@
       "bank": 101.77,
       "lessons": [
         "2/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+        "Brier IA 0.223 vs Mercado 0.223 (2 próprias + 35 observadas).",
+        "CLV médio: -1.8% em 3 apostas (0% acima do fecho).",
         "1 resolvidas agora: 1G / 0R (+0.42€).",
         "2/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
       ],
       "changes": [
-        "Estratégia mantida."
+        "Basquetebol · Vencedor · favoritos <1.50: peso 1.00 → 1.04 ↑ (GREEN)",
+        "Basquetebol · Vencedor · underdogs >2.15: peso 1.00 → 1.04 ↑ (GREEN)",
+        "🧠 Gradiente IA: +2 aposta(s) própria(s) e +35 observada(s) (shadow)"
       ]
     },
     {

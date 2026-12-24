@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs } from './fetch_odds.mjs';
-import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake } from './agents.mjs';
+import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake, computeAgentMerit } from './agents.mjs';
 import { buildAlertMessages, sendTelegramAlert } from './notify_telegram.mjs';
 
 test('liquidação', () => {
@@ -321,4 +321,53 @@ test('multi-agente: DC (1X/X2) e DNB ajustam contexto, escolhem 1 pick/evento e 
   reviewAllAgents(st, { picks: settled, tickets: [] }, settled, now);
   assert.ok(cons.strategy.weights['F|dc|fav'] > 1);
   assert.ok(cons.strategy.weights['F|dnb|mid'] < 1);
+});
+
+test('cérebro IA: gradiente L2 nos pilares, shadow learning deduplicado, spreads NBA e mérito', () => {
+  const now = Date.now();
+  const future = new Date(now + 12 * 36e5).toISOString();
+  const st = createEmptyAgentsState();
+  const bk = st.agents.find((a) => a.id === 'basket');
+  const startOff = bk.brain.pillarWeights.off;
+
+  const pWin = {
+    id: 'bk_g1', agentId: 'basket', sport: 'B', league: 'NBA', market: 'h2h', side: 'home',
+    home: 'Boston', away: 'Miami', odd: 1.65, pBase: 0.58, pModel: 0.62, fundScore: 68,
+    stake: 8, pnl: 5.2, status: 'GREEN', settledAt: now,
+    scouting: { pillars: { form: 0.01, off: 0.03, def: 0.02, home: 0.01, inj: 0, h2hRest: 0.02 }, reasons: ['3P%: 40% vs 33%'] },
+  };
+  const pLoss = {
+    id: 'bk_r1', agentId: 'basket', sport: 'B', league: 'NBA', market: 'h2h', side: 'home',
+    home: 'Lakers', away: 'Suns', odd: 1.60, pBase: 0.58, pModel: 0.62, fundScore: 64,
+    stake: 8, pnl: -8, status: 'RED', settledAt: now,
+    scouting: { pillars: { form: 0.02, off: -0.02, def: 0, home: 0, inj: 0, h2hRest: 0 }, reasons: ['Forma U5'] },
+  };
+  const shadow = [
+    { key: 'nba_s1:h2h:home:', sport: 'B', league: 'NBA', market: 'h2h', side: 'home', odd: 1.7, pBase: 0.56, pModel: 0.56, ev: -0.04, status: 'GREEN' },
+    { key: 'epl_s1:h2h:home:', sport: 'F', league: 'EPL', market: 'h2h', side: 'home', odd: 1.8, pBase: 0.54, pModel: 0.54, ev: -0.02, status: 'GREEN' },
+  ];
+  reviewAllAgents(st, { picks: [pWin, pLoss], tickets: [] }, [pWin, pLoss], now, { shadow });
+  assert.ok(bk.brain.pillarWeights.off > startOff, 'gradiente deve reforçar off após GREEN com off+ e RED com off-');
+  assert.equal(bk.brain.ownEvalCount, 2);
+  assert.equal(bk.brain.shadowEvalCount, 1, 'Basket só observa shadow de Basquetebol');
+  assert.equal(bk.bankCurrent, 97.2, 'shadow learning nunca mexe na banca');
+  assert.ok(bk.brain.episodicMemory.length >= 1, 'RED inesperado ou GREEN forte cria memória episódica');
+
+  // Reexecutar não duplica treino (deduplicado via trainedIds)
+  reviewAllAgents(st, { picks: [pWin, pLoss], tickets: [] }, [], now + 5000, { shadow });
+  assert.equal(bk.brain.ownEvalCount, 2);
+  assert.equal(bk.brain.shadowEvalCount, 1);
+
+  // NBA spreads extraídos automaticamente
+  const nbaEv = [{
+    id: 'nba1', sport_key: 'basketball_nba', sport_title: 'NBA', home_team: 'Boston Celtics', away_team: 'Miami Heat', commence_time: future,
+    bookmakers: [{ key: 'pinnacle', title: 'Pinnacle', markets: [
+      { key: 'h2h', outcomes: [{ name: 'Boston Celtics', price: 1.45 }, { name: 'Miami Heat', price: 2.95 }] },
+      { key: 'spreads', outcomes: [{ name: 'Boston Celtics', price: 1.91, point: -5.5 }, { name: 'Miami Heat', price: 1.91, point: 5.5 }] },
+    ] }],
+  }];
+  const cands = extractCandidateLegs(nbaEv, { buckets: {} });
+  assert.ok(cands.some((c) => c.market === 'spreads' && c.line === -5.5));
+  const merit = computeAgentMerit(bk);
+  assert.ok(merit >= 0.75 && merit <= 1.50);
 });

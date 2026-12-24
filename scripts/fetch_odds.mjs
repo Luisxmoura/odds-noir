@@ -159,7 +159,9 @@ function bucketKeysFor(m) {
       ? `${m.sport}_dc`
       : m.market === 'dnb'
         ? `${m.sport}_dnb`
-        : `${m.sport}_h2h`;
+        : m.market === 'spreads'
+          ? `${m.sport}_spreads`
+          : `${m.sport}_h2h`;
   return [`sp:${m.sport}`, `sm:${mk}`, `od:${oddTier(m.odd)}`];
 }
 
@@ -505,7 +507,8 @@ export function extractCandidateLegs(events, model) {
     if (!Number.isFinite(startMs) || startMs < now + 30 * 60 * 1000) continue;
     const sport = g.sport_key[0] === 's' ? 'F' : g.sport_key[0] === 'b' ? 'B' : 'T';
     const h2hBySide = {};
-    for (const mk of ['h2h', 'totals']) {
+    const marketsList = g.sport_key === 'basketball_nba' ? ['h2h', 'totals', 'spreads'] : ['h2h', 'totals'];
+    for (const mk of marketsList) {
       const books = (g.bookmakers || [])
         .map((b) => ({ k: b.key, t: b.title || BOOK_NAMES[b.key] || b.key, o: b.markets?.find((m) => m.key === mk)?.outcomes }))
         .filter((b) => Array.isArray(b.o) && b.o.length >= 2);
@@ -555,6 +558,11 @@ export function extractCandidateLegs(events, model) {
             side = 'away';
             label = `Vencedor ${g.away_team}`;
           } else label = `Vencedor ${g.home_team}`;
+        } else if (mk === 'spreads') {
+          side = o.name === g.away_team ? 'away' : 'home';
+          line = Number(o.point);
+          const sg = line > 0 ? `+${line}` : String(line);
+          label = `${o.name} ${sg}`;
         } else {
           side = o.name === 'Over' ? 'over' : 'under';
           line = Number(o.point);
@@ -652,9 +660,15 @@ export function extractCandidateLegs(events, model) {
 // Ténis: só torneios com resultados verificáveis (ATP/WTA/United Cup). Exibições e ITF ficam de fora.
 const tennisVerifiable = (c) => c.sport !== 'T' || (/atp|wta|united cup|grand slam|davis|billie/i.test(c.league) && !/exhibition|itf|utr/i.test(c.league));
 
-function addDailySimulations(sim, agentsState, events, contextMatches = {}) {
+function addDailySimulations(sim, agentsState, events, contextMatches = {}, shadow = []) {
   const today = new Date().toISOString().slice(0, 10);
   const candidates = extractCandidateLegs(events, sim.model);
+  const shadowOpenMap = {};
+  for (const s of shadow || []) {
+    if (s?.key && Number(s.odd) > 1.01 && !shadowOpenMap[s.key]) {
+      shadowOpenMap[s.key] = Number(s.odd);
+    }
+  }
   let totalPicks = 0;
   let totalTickets = 0;
   const newPicks = [];
@@ -678,7 +692,7 @@ function addDailySimulations(sim, agentsState, events, contextMatches = {}) {
         .flatMap((t) => (t.legs || []).map((l) => l.eventId)),
     ]);
 
-    const { picks, tickets } = selectAgentPicks(agent, candidates, pendingForAgent, now, contextMatches);
+    const { picks, tickets } = selectAgentPicks(agent, candidates, pendingForAgent, now, contextMatches, shadowOpenMap);
     if (picks.length) { sim.picks.unshift(...picks); newPicks.push(...picks); }
     if (tickets.length) { sim.tickets.unshift(...tickets); newTickets.push(...tickets); }
     totalPicks += picks.length;
@@ -1121,6 +1135,20 @@ async function fetchEuroleagueContext(events) {
       .sort((a, b) => Date.parse(a.date || 0) - Date.parse(b.date || 0));
     if (!played.length) return {};
 
+    const teamLogoMap = new Map();
+    for (const g of allGames) {
+      if (g?.home?.name && g?.home?.imageUrls?.crest) teamLogoMap.set(euroNorm(g.home.name), g.home.imageUrls.crest);
+      if (g?.away?.name && g?.away?.imageUrls?.crest) teamLogoMap.set(euroNorm(g.away.name), g.away.imageUrls.crest);
+    }
+    const findEuLogo = (nm) => {
+      const k = euroNorm(nm);
+      if (teamLogoMap.has(k)) return teamLogoMap.get(k);
+      for (const [ek, url] of teamLogoMap.entries()) {
+        if (ek && k && (ek.includes(k) || k.includes(ek))) return url;
+      }
+      return null;
+    };
+
     const teamGamesMap = new Map();
     const recentCodesNeeded = new Set();
     for (const ev of euEvents) {
@@ -1222,6 +1250,7 @@ async function fetchEuroleagueContext(events) {
       const restDates = myGames.map((x) => x.rawDate).filter(Boolean);
       const restInfo = computeRestInfo(restDates, targetKickoffMs, true);
       return {
+        logo: findEuLogo(teamName),
         record: `${wins}-${losses}`,
         homeRec: `${hw}-${hl}`,
         awayRec: `${aw}-${al}`,
@@ -1478,7 +1507,9 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
   const restDates = (l5?.events || []).map((x) => x?.gameDate).filter(Boolean);
   const restInfo = computeRestInfo(restDates, extra.kickoffMs, isNba);
 
+  const logo = comp?.team?.logo || comp?.team?.logos?.[0]?.href || null;
   return {
+    logo,
     record: overall,
     rank: standing.rank,
     splitRec: computedSplit,
@@ -1934,14 +1965,14 @@ async function main() {
   console.log(`Resultados: ${settled.length} apostas resolvidas. Banca global simulada: ${sim.bankCurrent.toFixed(2)}€`);
   for (const x of settled) console.log(`  [${x.agentId || 'legacy'}] ${x.status.padEnd(5)} ${(x.label || x.title || '').slice(0, 55)} (${x.pnl >= 0 ? '+' : ''}${(+x.pnl).toFixed(2)}€)`);
 
-  reviewAllAgents(agentsState, sim, settled);
+  let ctxForAlerts = existsSync(root('context.json')) ? (JSON.parse(readFileSync(root('context.json'), 'utf8'))?.matches || {}) : {};
+  reviewAllAgents(agentsState, sim, settled, Date.now(), { shadow, contextMatches: ctxForAlerts });
   for (const ag of agentsState.agents) {
     const j = ag.journal[0];
-    console.log(`${ag.icon} ${ag.name} (${ag.bankCurrent.toFixed(2)}€): ${j?.lessons?.[0] || '—'}`);
+    console.log(`${ag.icon} ${ag.name} (${ag.bankCurrent.toFixed(2)}€ · cérebro ${ag.brain?.evalCount || 0}j): ${j?.lessons?.[0] || '—'}`);
   }
 
   let eventsForSnapshot = Array.isArray(existingOdds?.events) ? existingOdds.events : [];
-  let ctxForAlerts = existsSync(root('context.json')) ? (JSON.parse(readFileSync(root('context.json'), 'utf8'))?.matches || {}) : {};
   let newPicksForAlerts = [];
   let newTicketsForAlerts = [];
 
@@ -1952,7 +1983,7 @@ async function main() {
     ctxForAlerts = context.matches;
     writeJsonAtomic(root('context.json'), context, 0);
     console.log(`Contexto profundo recolhido (ESPN + SportsGambler + EuroLeague): ${Object.keys(context.matches).length}/${events.length} jogos.`);
-    const r = addDailySimulations(sim, agentsState, events, context.matches);
+    const r = addDailySimulations(sim, agentsState, events, context.matches, shadow);
     newPicksForAlerts = r.newPicks || [];
     newTicketsForAlerts = r.newTickets || [];
     console.log(`Novas apostas multi-agente (7 pilares fundamentais): +${r.addedPicks} simples, +${r.addedTickets} combinadas.`);
@@ -1982,7 +2013,7 @@ async function main() {
   // Atualizar CLV (Closing Line Value) de todas as apostas dos agentes
   updateAgentClosingLines(sim, eventsForSnapshot, shadow);
   // Recalcular stats (incl. CLV) caso tenha havido novas apostas ou novas odds de fecho
-  if (!SETTLE_ONLY || settled.length) reviewAllAgents(agentsState, sim, []);
+  if (!SETTLE_ONLY || settled.length) reviewAllAgents(agentsState, sim, [], Date.now(), { shadow, contextMatches: ctxForAlerts });
 
   // Gerar alerts.json e enviar alertas para Telegram (se secrets configurados)
   const prevAlertsData = existsSync(root('alerts.json')) ? JSON.parse(readFileSync(root('alerts.json'), 'utf8')) : { alerts: [] };
