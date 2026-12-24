@@ -5,15 +5,15 @@
   "color": "#10b981",
   "role": "Apenas valor matemático (+EV) contra a Pinnacle e consenso de mercado.",
   "bankStart": 100,
-  "bankCurrent": 100.31,
+  "bankCurrent": 101.77,
   "stats": {
-    "greens": 1,
+    "greens": 2,
     "reds": 0,
     "voids": 0,
-    "pending": 2,
-    "staked": 1,
-    "pnl": 0.31,
-    "roi": 0.31,
+    "pending": 1,
+    "staked": 2,
+    "pnl": 1.77,
+    "roi": 0.885,
     "winRate": 1
   },
   "strategy": {
@@ -40,24 +40,24 @@
     },
     {
       "date": "2026-12-24",
-      "bank": 100.31,
-      "greens": 1,
+      "bank": 101.77,
+      "greens": 2,
       "reds": 0
     }
   ],
   "journal": [
     {
       "date": "2026-12-24",
-      "at": 1798071777262,
-      "settled": 1,
-      "greens": 1,
-      "reds": 0,
+      "at": 1798084321163,
+      "settled": 4,
+      "greens": 3,
+      "reds": 1,
       "voids": 0,
-      "pnl": 0.31,
-      "bank": 100.31,
+      "pnl": 1.77,
+      "bank": 101.77,
       "lessons": [
-        "1 resolvidas agora: 1G / 0R (+0.31€).",
-        "1/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
+        "3 resolvidas agora: 2G / 1R (+1.46€).",
+        "2/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
       ],
       "changes": [
         "Estratégia mantida."

@@ -1,72 +1,72 @@
 {
-  "updatedAt": 1798071777263,
+  "updatedAt": 1798084321164,
   "bankStart": 100,
-  "bankCurrent": 99.31,
+  "bankCurrent": 100.99,
   "model": {
     "version": 1,
-    "settledCount": 20,
-    "greens": 10,
-    "reds": 10,
+    "settledCount": 80,
+    "greens": 40,
+    "reds": 40,
     "voids": 0,
-    "brierSum": 4.585612,
-    "brierBaseSum": 4.585612,
-    "slope": 1.0259,
+    "brierSum": 18.677822,
+    "brierBaseSum": 18.677822,
+    "slope": 1.0217,
     "buckets": {
       "sp:B": {
-        "n": 20,
-        "w": 10,
-        "e": 10,
-        "pnl": -1.17,
-        "staked": 20,
+        "n": 80,
+        "w": 40,
+        "e": 40,
+        "pnl": -2.43,
+        "staked": 80,
         "bias": 0
       },
       "sm:B_totals_under": {
-        "n": 5,
-        "w": 3,
-        "e": 2.4951,
-        "pnl": 0.79,
-        "staked": 5,
-        "bias": 0.1772
+        "n": 24,
+        "w": 11,
+        "e": 11.9605,
+        "pnl": -2.5,
+        "staked": 24,
+        "bias": -0.1264
       },
       "od:mid": {
-        "n": 16,
-        "w": 8,
-        "e": 8.2037,
-        "pnl": -0.78,
-        "staked": 16,
-        "bias": -0.0364
+        "n": 59,
+        "w": 30,
+        "e": 30.0144,
+        "pnl": -1.34,
+        "staked": 59,
+        "bias": -0.0009
       },
       "sm:B_totals_over": {
-        "n": 5,
-        "w": 2,
-        "e": 2.5049,
-        "pnl": -1.15,
-        "staked": 5,
-        "bias": -0.1772
+        "n": 24,
+        "w": 13,
+        "e": 12.0395,
+        "pnl": 1.25,
+        "staked": 24,
+        "bias": 0.1264
       },
       "sm:B_h2h": {
-        "n": 10,
-        "w": 5,
-        "e": 5,
-        "pnl": -0.81,
-        "staked": 10,
+        "n": 32,
+        "w": 16,
+        "e": 16,
+        "pnl": -1.18,
+        "staked": 32,
         "bias": 0
       },
       "od:dog": {
-        "n": 3,
-        "w": 1,
-        "e": 1.0429,
-        "pnl": -0.7,
-        "staked": 3,
-        "bias": -0.0188
+        "n": 13,
+        "w": 4,
+        "e": 4.0139,
+        "pnl": -0.9,
+        "staked": 13,
+        "bias": -0.0032
       },
       "od:fav": {
-        "n": 1,
-        "w": 1,
-        "e": 0.7534,
-        "pnl": 0.31,
-        "staked": 1,
-        "bias": 0.1381
+        "n": 8,
+        "w": 6,
+        "e": 5.9717,
+        "pnl": -0.19,
+        "staked": 8,
+        "bias": 0.0091
       }
     }
   },
@@ -216,10 +216,10 @@
       "conf": 82,
       "stake": 1.5,
       "createdAt": 1798039556617,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0
+      "status": "GREEN",
+      "score": "107 - 104",
+      "settledAt": 1798084320956,
+      "pnl": 0.38
     },
     {
       "id": "sim_conservador_1798039556617_2vvo",
@@ -276,10 +276,10 @@
       "conf": 82,
       "stake": 1.5,
       "createdAt": 1798039556617,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0
+      "status": "GREEN",
+      "score": "141 - 104",
+      "settledAt": 1798084320956,
+      "pnl": 0.63
     },
     {
       "id": "sim_1798032803479_doobh",
@@ -335,10 +335,10 @@
       "conf": 82,
       "stake": 1,
       "createdAt": 1798032803479,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0,
+      "status": "GREEN",
+      "score": "114 - 129",
+      "settledAt": 1798084320956,
+      "pnl": 1.46,
       "agentId": "valor"
     },
     {
@@ -568,10 +568,10 @@
       "conf": 80,
       "stake": 1,
       "createdAt": 1798030433303,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0,
+      "status": "GREEN",
+      "score": "98 - 108",
+      "settledAt": 1798084320956,
+      "pnl": 1,
       "legacy": true
     },
     {
@@ -597,10 +597,10 @@
       "conf": 80,
       "stake": 1,
       "createdAt": 1798030433303,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0,
+      "status": "RED",
+      "score": "110 - 143",
+      "settledAt": 1798084320956,
+      "pnl": -1,
       "legacy": true
     },
     {
@@ -704,9 +704,9 @@
       "pModel": 0.2902,
       "stake": 1.5,
       "createdAt": 1798030433303,
-      "status": "PENDING",
-      "settledAt": null,
-      "pnl": 0,
+      "status": "RED",
+      "settledAt": 1798084320956,
+      "pnl": -1.5,
       "legs": [
         {
           "key": "affeb76a197c29ca2f630ff87615cc1b:h2h:home:",
@@ -728,8 +728,8 @@
           "pModel": 0.7431,
           "ev": -0.0489,
           "conf": 80,
-          "status": "PENDING",
-          "score": null
+          "status": "RED",
+          "score": "110 - 143"
         },
         {
           "key": "ea74062cacb8d0c5b9267b578f2c63db:totals:over:2.5",
@@ -788,9 +788,9 @@
       "pModel": 0.6053,
       "stake": 1.5,
       "createdAt": 1798030433303,
-      "status": "PENDING",
-      "settledAt": null,
-      "pnl": 0,
+      "status": "GREEN",
+      "settledAt": 1798084320956,
+      "pnl": 0.71,
       "legs": [
         {
           "key": "a215e7359254ae74596ad8c6867202ab:h2h:away:",
@@ -812,8 +812,8 @@
           "pModel": 0.785,
           "ev": -0.058,
           "conf": 80,
-          "status": "PENDING",
-          "score": null
+          "status": "GREEN",
+          "score": "96 - 104"
         },
         {
           "key": "69f628aec5d6e8c8d01f3ed078188c6e:h2h:home:",
@@ -835,8 +835,8 @@
           "pModel": 0.7711,
           "ev": -0.0516,
           "conf": 80,
-          "status": "PENDING",
-          "score": null
+          "status": "GREEN",
+          "score": "107 - 104"
         }
       ],
       "legacy": true
