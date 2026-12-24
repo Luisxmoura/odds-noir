@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798116548017,
+  "updatedAt": 1798118039380,
   "bankStart": 100,
   "bankCurrent": 101.99,
   "model": {
@@ -99,7 +99,9 @@
       "status": "RED",
       "score": "73 - 70",
       "settledAt": 1798055684958,
-      "pnl": -1
+      "pnl": -1,
+      "closeOdd": 2.06,
+      "clv": 0
     },
     {
       "id": "sim_futebol_1798039556617_wykx",
@@ -129,7 +131,9 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "closeOdd": 2.26,
+      "clv": 0.0088
     },
     {
       "id": "sim_futebol_1798039556617_h8t3",
@@ -159,7 +163,9 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "closeOdd": 2.22,
+      "clv": 0
     },
     {
       "id": "sim_futebol_1798039556617_wmeu",
@@ -189,7 +195,9 @@
       "status": "PENDING",
       "score": null,
       "settledAt": null,
-      "pnl": 0
+      "pnl": 0,
+      "closeOdd": 1.77,
+      "clv": 0
     },
     {
       "id": "sim_conservador_1798039556617_1tta",
@@ -219,7 +227,9 @@
       "status": "GREEN",
       "score": "107 - 104",
       "settledAt": 1798084320956,
-      "pnl": 0.38
+      "pnl": 0.38,
+      "closeOdd": 1.24,
+      "clv": 0.0081
     },
     {
       "id": "sim_conservador_1798039556617_2vvo",
@@ -249,7 +259,9 @@
       "status": "GREEN",
       "score": "111 - 117",
       "settledAt": 1798102365633,
-      "pnl": 0.58
+      "pnl": 0.58,
+      "closeOdd": 1.38,
+      "clv": 0.0072
     },
     {
       "id": "sim_conservador_1798039556617_a9p8",
@@ -279,7 +291,9 @@
       "status": "GREEN",
       "score": "141 - 104",
       "settledAt": 1798084320956,
-      "pnl": 0.63
+      "pnl": 0.63,
+      "closeOdd": 1.45,
+      "clv": -0.0207
     },
     {
       "id": "sim_1798032803479_doobh",
@@ -309,7 +323,9 @@
       "score": "82 - 73",
       "settledAt": 1798071777237,
       "pnl": 0.31,
-      "agentId": "valor"
+      "agentId": "valor",
+      "closeOdd": 1.31,
+      "clv": 0
     },
     {
       "id": "sim_1798032803479_zefbp",
@@ -339,7 +355,9 @@
       "score": "114 - 129",
       "settledAt": 1798084320956,
       "pnl": 1.46,
-      "agentId": "valor"
+      "agentId": "valor",
+      "closeOdd": 2.5,
+      "clv": -0.016
     },
     {
       "id": "sim_1798032803479_1ox7y",
@@ -369,7 +387,9 @@
       "score": null,
       "settledAt": null,
       "pnl": 0,
-      "agentId": "valor"
+      "agentId": "valor",
+      "closeOdd": 1.65,
+      "clv": -0.0364
     },
     {
       "id": "sim_1798030433303_icv67",
@@ -667,7 +687,9 @@
           "ev": -0.0131,
           "conf": 82,
           "status": "GREEN",
-          "score": "82 - 73"
+          "score": "82 - 73",
+          "closeOdd": 1.31,
+          "clv": 0
         },
         {
           "key": "869555c0d043b4f1e82dd6bba2a02ee4:h2h:away:",
@@ -691,7 +713,9 @@
           "ev": 0,
           "conf": 82,
           "status": "PENDING",
-          "score": null
+          "score": null,
+          "closeOdd": 1.65,
+          "clv": -0.0364
         }
       ],
       "agentId": "combinadas"

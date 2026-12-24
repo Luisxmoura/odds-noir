@@ -516,6 +516,18 @@ html[data-theme="light"] .agent-spotlight{
 .fund-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid var(--line);background:var(--bg2);color:var(--ink2)}
 .fund-pill.high{background:var(--g-bg);color:var(--g);border-color:var(--g-bd)}
 .fund-pill.low{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.chart-box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:14px}
+.chart-svg{width:100%;height:auto;display:block;overflow:visible}
+.chart-legend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chart-leg-btn{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--line);background:var(--bg2);color:var(--ink2);cursor:pointer}
+.chart-leg-btn i{width:9px;height:9px;border-radius:999px;display:inline-block}
+.clv-pill{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;background:rgba(148,163,184,.12);color:var(--ink2);border:1px solid var(--line)}
+.clv-pill.pos{background:var(--g-bg);color:var(--g);border-color:var(--g-bd)}
+.clv-pill.neg{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
+.b2b-pill{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-bd)}
+.alerts-strip{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:11px 14px;margin-bottom:14px}
+.alert-row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:6px 0;border-top:1px dashed var(--line);font-size:12px}
+.alert-row:first-of-type{border-top:0}
 
 @media (max-width:600px){
   .wrap{padding:0 12px}
@@ -605,6 +617,15 @@ html[data-theme="light"] .agent-spotlight{
     <label class="m">Chave Gemini API pessoal — alternativa ao proxy (opcional, <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>)
       <input id="gemKey" type="password" placeholder="Chave Gemini API (guardada só no teu browser)" style="width:100%;margin-top:4px">
     </label>
+    <details class="m" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">
+      <summary style="cursor:pointer;font-weight:700;color:var(--ink2)">🔔 Alertas automáticos no Telegram (0 €)</summary>
+      <div style="margin-top:6px;line-height:1.45">
+        1. Cria um bot grátis com <b>@BotFather</b> no Telegram e guarda o token.<br>
+        2. Obtém o teu <b>chat_id</b> com <b>@userinfobot</b>.<br>
+        3. No GitHub → <i>Settings → Secrets and variables → Actions</i>, adiciona <code>TELEGRAM_BOT_TOKEN</code> e <code>TELEGRAM_CHAT_ID</code>.<br>
+        O workflow envia automaticamente apostas de <b>alta convicção</b>, <b>baixas críticas</b> e fechos <b>GREEN/RED</b>!
+      </div>
+    </details>
     <div id="st" class="m" role="status"></div>
     <div class="act-row" style="justify-content:space-between">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -658,6 +679,7 @@ let serverSim = {bankStart:100,bankCurrent:100,model:emptyModel(),picks:[],ticke
 let agentsState = {agents:[]};
 let matchContext = {};
 let combosHistory = { updatedAt: 0, days: [] };
+let serverAlerts = [];
 let comboView = 'today';
 let activeAgentId = 'ALL';
 let simFlt = 'ALL';
@@ -1437,14 +1459,37 @@ function evalLegContext(l){
     reasons.push(`Baixas críticas reduzem ritmo`);
   }
 
-  const mAdj=offAdj+defAdj+homeAdj;
-  const adj=clamp(fAdj+offAdj+defAdj+homeAdj+iAdj,-0.10,0.10);
+  // 6) Confronto Direto (H2H) & Descanso / Fadiga (B2B NBA / Congestão Futebol)
+  let h2hRestAdj=0;
+  if(ctx?.h2h?.total>=2&&dir){
+    const h2hDiff=(Number(ctx.h2h.homeWins)-Number(ctx.h2h.awayWins))/Number(ctx.h2h.total);
+    h2hRestAdj+=clamp(h2hDiff*0.018,-0.015,0.015)*dir;
+    if(Math.abs(h2hDiff)>=0.4)reasons.push(`H2H: ${ctx.h2h.homeWins}V-${ctx.h2h.draws||0}E-${ctx.h2h.awayWins}D`);
+  }
+  if(sp==='B'){
+    if(h.isB2B&&!a.isB2B){
+      if(dir)h2hRestAdj+=-0.024*dir;else if(l.g==='totals')h2hRestAdj+=l.side==='under'?0.010:-0.010;
+      reasons.push('⚡ Back-to-Back casa (fadiga)');
+    }else if(a.isB2B&&!h.isB2B){
+      if(dir)h2hRestAdj+=0.024*dir;else if(l.g==='totals')h2hRestAdj+=l.side==='under'?0.010:-0.010;
+      reasons.push('⚡ Back-to-Back fora (fadiga)');
+    }else if(dir&&h.restDays!=null&&a.restDays!=null&&Math.abs(h.restDays-a.restDays)>=2){
+      h2hRestAdj+=clamp((h.restDays-a.restDays)*0.005,-0.012,0.012)*dir;
+    }
+  }else if(sp==='F'&&dir){
+    if(h.isCongested&&(a.restDays??0)>=6){h2hRestAdj+=-0.015*dir;reasons.push(`⚡ Fadiga casa (${h.restDays}d vs ${a.restDays}d)`)}
+    else if(a.isCongested&&(h.restDays??0)>=6){h2hRestAdj+=0.015*dir;reasons.push(`⚡ Fadiga fora (${a.restDays}d vs ${h.restDays}d)`)}
+  }
+  h2hRestAdj=clamp(h2hRestAdj,-0.030,0.030);
+
+  const mAdj=offAdj+defAdj+homeAdj+h2hRestAdj;
+  const adj=clamp(fAdj+offAdj+defAdj+homeAdj+iAdj+h2hRestAdj,-0.10,0.10);
   const pAdj=clamp(l.p+adj,0.04,0.96);
   const evAdj=pAdj*l.o-1;
   const fundScore=Math.round(clamp(50+adj*420,10,95));
   const formNote=reasons.length?`${reasons.slice(0,3).join(' · ')} · Fund. ${fundScore}/100`:((hfStr||afStr)?`Casa ${ptForm(hfStr)||'—'} vs Fora ${ptForm(afStr)||'—'} · Fund. ${fundScore}/100`:null);
   const injurySummary=dir===1?(h.injuryImpact?.summary||null):dir===-1?(a.injuryImpact?.summary||null):null;
-  return{ctx,sp,hfStr,afStr,hasAvgs,hF,hA,aF,aA,fAdj,offAdj,defAdj,homeAdj,mAdj,iAdj,adj,pAdj,evAdj,fundScore,backedForm,backedInjScore,hInjScore,aInjScore,hi,ai,hd,ad,reasons,formNote,scouting:{fundScore,delta:+adj.toFixed(4),reasons:reasons.slice(0,4),injurySummary,pillars:{form:+fAdj.toFixed(4),off:+offAdj.toFixed(4),def:+defAdj.toFixed(4),home:+homeAdj.toFixed(4),inj:+iAdj.toFixed(4)}}};
+  return{ctx,sp,hfStr,afStr,hasAvgs,hF,hA,aF,aA,fAdj,offAdj,defAdj,homeAdj,h2hRestAdj,mAdj,iAdj,adj,pAdj,evAdj,fundScore,backedForm,backedInjScore,hInjScore,aInjScore,hi,ai,hd,ad,reasons,formNote,scouting:{fundScore,delta:+adj.toFixed(4),reasons:reasons.slice(0,4),injurySummary,pillars:{form:+fAdj.toFixed(4),off:+offAdj.toFixed(4),def:+defAdj.toFixed(4),home:+homeAdj.toFixed(4),inj:+iAdj.toFixed(4),h2hRest:+h2hRestAdj.toFixed(4)}}};
 }
 
 function scorePickForAgent(ag, l){
@@ -2347,6 +2392,9 @@ function renderJogos(){
       const extraCount = (EXTRA_LEGS[e]||[]).length;
       const ctx = matchContext[e];
       const injCnt = (ctx?.home?.injuries?.length||0)+(ctx?.away?.injuries?.length||0);
+      const b2bPill = (ctx?.home?.isB2B||ctx?.away?.isB2B)
+        ? `<span class="b2b-pill" title="Equipa em Back-to-Back (2.º jogo em 2 dias)">⚡ B2B</span>`
+        : ((ctx?.home?.isCongested||ctx?.away?.isCongested) ? `<span class="b2b-pill" title="Poucos dias de descanso">⚡ Fadiga</span>` : '');
       const liveSc = findLiveScoreForMatch(EV[e][1], EV[e][2], sp);
       const isLiveEv = IN_PLAY_EVS.has(e) || liveSc?.state === 'in';
       const livePillHtml = liveSc && !liveSc.noScoreFeed && liveSc.homeScore !== ''
@@ -2354,7 +2402,7 @@ function renderJogos(){
         : (isLiveEv ? `<span class="live-pill in"><span class="live-dot"></span> Ao vivo · pré-jogo</span>` : '');
       return`<article class="gcard ${sp} ${isExp?'expanded':''}">
         <div class="gcard-top">
-          <div class="gcard-meta"><span class="tag ${sp}">${ICO[sp]}</span><span class="m">${TM[e]?whenShort(TM[e]):'Demo'}</span>${livePillHtml}${injCnt?`<span class="badge b-bad" style="padding:1px 7px;font-size:10.5px">🚑 ${injCnt}</span>`:''}</div>
+          <div class="gcard-meta"><span class="tag ${sp}">${ICO[sp]}</span><span class="m">${TM[e]?whenShort(TM[e]):'Demo'}</span>${livePillHtml}${b2bPill}${injCnt?`<span class="badge b-bad" style="padding:1px 7px;font-size:10.5px">🚑 ${injCnt}</span>`:''}</div>
           <button type="button" class="btn-ai-mini" data-ask="${clean(game(e))}">✨ IA</button>
         </div>
         <div class="gcard-head-click" data-expand="${e}" title="Carrega para ver todas as odds e contexto">
@@ -2432,7 +2480,7 @@ function renderGameExpanded(e, oBtn){
 
     return`<div class="ctx-box">
       <h4>${isHome?'🏠':'✈️'} ${clean(label)} ${t.rank?`<span class="lg-tag">#${t.rank}</span>`:''}</h4>
-      <div class="m">Registo: <b>${clean(t.record||'—')}</b>${t.splitRec?` · ${isHome?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}</div>
+      <div class="m">Registo: <b>${clean(t.record||'—')}</b>${t.splitRec?` · ${isHome?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}${t.restLabel?` · <span class="${t.isB2B||t.isCongested?'b2b-pill':''}">${clean(t.restLabel)}</span>`:''}</div>
       ${fStr?renderFormBadges(fStr):''}
       ${statsGrid}
       ${recentHtml}
@@ -2445,11 +2493,15 @@ function renderGameExpanded(e, oBtn){
       </div>
     </div>`;
   };
+  const h2hHtml = ctx?.h2h
+    ? `<div style="margin-top:8px;padding-top:7px;border-top:1px dashed var(--line)"><div class="m" style="font-weight:700">⚔️ Confronto Direto (H2H)</div><div class="m"><b>${clean(ctx.h2h.summary)}</b></div>${(ctx.h2h.recent||[]).slice(0,4).map(r=>`<div class="m" style="font-size:11px">${clean(r.date)}: ${clean(r.home)} <b>${clean(r.score)}</b> ${clean(r.away)}</div>`).join('')}</div>`
+    : '';
   const infoBox = `<div class="ctx-box">
-    <h4>🏟️ Estádio &amp; Arbitragem</h4>
+    <h4>🏟️ Estádio, Arbitragem &amp; H2H</h4>
     <div class="m">Local: <b>${clean(ctx?.venue||'Não divulgado')}</b></div>
     <div class="m" style="margin-top:4px">Árbitro: <b>${clean(ctx?.referee||'Ainda não divulgado')}</b></div>
     <div class="m" style="margin-top:4px">Fonte: ${ctx?`Dados reais ${clean(ctx.source||'ESPN')} (0 créditos API)`:'Indisponível para esta liga'}</div>
+    ${h2hHtml}
     <div class="m" style="margin-top:6px"><button type="button" class="btn-ai-mini" data-ask="${clean(game(e))}">✨ Pedir parecer à IA</button></div>
   </div>`;
   const ctxHtml = `<div class="ctx-grid">${teamBox(home, ctx?.home, true)}${teamBox(away, ctx?.away, false)}${infoBox}</div>`;
@@ -2612,21 +2664,97 @@ function renderCombinadas(){
   return switcher + `<div class="toolbar"><button type="button" class="btn-pri" data-a="gen">🎲 Gerar novas 5</button><button type="button" class="chip ${onlyEV?'on':''}" data-a="ev">Só +EV</button><button type="button" class="chip ${noRisk?'on':''}" data-a="risk">Excluir risco</button><button type="button" class="chip ${sgm?'on':''}" data-a="sgm">Mesmo jogo</button></div><div class="combos-grid">${cards}</div>`;
 }
 
+function renderAgentsCompareChart(list) {
+  const dateSet = new Set();
+  for (const ag of list) for (const h of (ag.bankHistory || [])) if (h?.date) dateSet.add(h.date);
+  const realDates = [...dateSet].sort();
+  const labels = realDates.length ? ['Início', ...realDates.slice(-14)] : ['Início', 'Hoje'];
+  const series = list.map(ag => {
+    const byDate = Object.fromEntries((ag.bankHistory || []).map(h => [h.date, +h.bank || 100]));
+    let last = +(ag.bankStart || 100);
+    const pts = labels.map((d, idx) => {
+      if (idx === 0) return +(ag.bankStart || 100);
+      if (byDate[d] != null) last = byDate[d];
+      else if (idx === labels.length - 1) last = +(ag.bankCurrent || last);
+      return last;
+    });
+    return { ag, pts };
+  });
+  const allVals = series.flatMap(s => s.pts).concat([100]);
+  const loRaw = Math.min(...allVals), hiRaw = Math.max(...allVals);
+  const pad = Math.max(2, (hiRaw - loRaw) * 0.2);
+  const minY = Math.floor(loRaw - pad), maxY = Math.ceil(hiRaw + pad);
+  const W = 640, H = 195, PL = 44, PR = 14, PT = 14, PB = 26;
+  const xOf = i => PL + (labels.length > 1 ? (i / (labels.length - 1)) * (W - PL - PR) : (W - PL - PR) / 2);
+  const yOf = v => PT + (maxY > minY ? ((maxY - v) / (maxY - minY)) * (H - PT - PB) : (H - PT - PB) / 2);
+  const y100 = yOf(100);
+  const grid = [minY, (minY + maxY) / 2, maxY].map(v => `<line x1="${PL}" x2="${W - PR}" y1="${yOf(v).toFixed(1)}" y2="${yOf(v).toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="${PL - 6}" y="${(yOf(v) + 4).toFixed(1)}" fill="var(--mut)" font-size="10" text-anchor="end">${v.toFixed(0)}€</text>`).join('');
+  const paths = series.map(({ ag, pts }) => {
+    const d = pts.map((v, i) => `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+    const lastIdx = pts.length - 1;
+    const isDim = activeAgentId !== 'ALL' && activeAgentId !== ag.id;
+    return `<g opacity="${isDim ? '0.25' : '1'}"><path d="${d}" fill="none" stroke="${ag.color || '#6366f1'}" stroke-width="${activeAgentId === ag.id ? '3.2' : '2.2'}" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${xOf(lastIdx).toFixed(1)}" cy="${yOf(pts[lastIdx]).toFixed(1)}" r="4" fill="${ag.color || '#6366f1'}"><title>${clean(ag.name)}: ${pts[lastIdx].toFixed(2)}€</title></circle></g>`;
+  }).join('');
+  const xTicks = labels.map((l, i) => (i === 0 || i === labels.length - 1 || i % Math.max(1, Math.floor(labels.length / 5)) === 0)
+    ? `<text x="${xOf(i).toFixed(1)}" y="${H - 7}" fill="var(--mut)" font-size="10" text-anchor="${i === 0 ? 'start' : i === labels.length - 1 ? 'end' : 'middle'}">${clean(l.length > 6 ? l.slice(5) : l)}</text>` : '').join('');
+  const legend = series.map(({ ag, pts }) => `<button type="button" class="chart-leg-btn" data-ag="${ag.id}" style="${activeAgentId === ag.id ? `border-color:${ag.color};color:var(--ink)` : ''}"><i style="background:${ag.color || '#6366f1'}"></i>${ag.icon} ${clean(ag.name.replace(/^Especialista |^Estrategista |^Caçador de /, ''))} <b>${pts.at(-1).toFixed(2)}€</b></button>`).join('');
+  return `<div class="chart-box">
+    <div class="row" style="margin:0 0 8px"><b>📈 Comparativo das 5 Bancas (evolução diária)</b><span class="m">Linha tracejada = 100€ inicial</span></div>
+    <svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Comparativo das bancas dos 5 agentes">
+      ${grid}
+      <line x1="${PL}" x2="${W - PR}" y1="${y100.toFixed(1)}" y2="${y100.toFixed(1)}" stroke="var(--mut)" stroke-dasharray="4 4" stroke-width="1"/>
+      ${paths}
+      ${xTicks}
+    </svg>
+    <div class="chart-legend">${legend}</div>
+  </div>`;
+}
+
 function renderAgentes(){
   const list = getActiveAgents();
   const sorted = [...list].sort((a,b)=>(b.bankCurrent||100)-(a.bankCurrent||100));
   const { picks, tickets } = getActiveSim();
+
+  // KPIs de Banca Combinada dos 5 Agentes + CLV global
+  const totStart = list.reduce((s,a)=>s+(+a.bankStart||100),0);
+  const totBank = list.reduce((s,a)=>s+(+a.bankCurrent||100),0);
+  const totPnl = +(totBank - totStart).toFixed(2);
+  const totG = list.reduce((s,a)=>s+(+(a.stats?.greens)||0),0);
+  const totR = list.reduce((s,a)=>s+(+(a.stats?.reds)||0),0);
+  const totPend = list.reduce((s,a)=>s+(+(a.stats?.pending)||0),0);
+  const totStk = list.reduce((s,a)=>s+(+(a.stats?.staked)||0),0);
+  const totRoi = totStk > 0 ? totPnl / totStk : 0;
+  const totWr = (totG + totR) > 0 ? totG / (totG + totR) : 0;
+  let clvSum = 0, clvCnt = 0, clvBeat = 0;
+  for (const ag of list) {
+    const c = +(ag.stats?.clvCount) || 0;
+    if (c > 0) { clvSum += (+ag.stats.clvAvg || 0) * c; clvCnt += c; clvBeat += (+ag.stats.clvBeatRate || 0) * c; }
+  }
+  const gClvAvg = clvCnt > 0 ? clvSum / clvCnt : null;
+  const gClvBeat = clvCnt > 0 ? clvBeat / clvCnt : null;
+  const combDash = `<div class="dash-grid">
+    <div class="dash-card" style="--dc:var(--acc2)"><small>💼 Banca Combinada (5 Agentes)</small><b class="dv num" style="color:${totPnl>=0?'var(--g)':'var(--red)'}">${totBank.toFixed(2)}€</b><span class="ds">${totPnl>=0?'+':''}${totPnl.toFixed(2)}€ vs ${totStart.toFixed(0)}€ inicial</span></div>
+    <div class="dash-card" style="--dc:var(--g)"><small>🎯 Win Rate Global</small><b class="dv num">${(totG+totR)?pc(totWr):'—'}</b><span class="ds">${totG}G / ${totR}R · ${totPend} em jogo</span></div>
+    <div class="dash-card" style="--dc:${totRoi>=0?'var(--g)':'var(--red)'}"><small>📈 ROI Combinado</small><b class="dv num" style="color:${totRoi>=0?'var(--g)':'var(--red)'}">${totStk?sgn(totRoi):'—'}</b><span class="ds">Apostado: ${totStk.toFixed(2)}€</span></div>
+    <div class="dash-card" style="--dc:var(--warn)"><small>📊 CLV Médio (Mercado)</small><b class="dv num" style="color:${gClvAvg==null?'var(--ink)':gClvAvg>=0?'var(--g)':'var(--red)'}">${gClvAvg!=null?sgn(gClvAvg):'—'}</b><span class="ds">${clvCnt?`${Math.round(gClvBeat*100)}% acima do fecho (${clvCnt})`:'A aguardar odds de fecho'}</span></div>
+  </div>`;
+  const chartHtml = renderAgentsCompareChart(list);
+  const alertsHtml = serverAlerts.length
+    ? `<div class="alerts-strip"><div class="row" style="margin:0 0 4px"><b>🔔 Alertas Recentes (Telegram / Feed)</b><span class="m" style="font-size:11px">0 € · ver <code>⚙️ Definições</code> p/ ligar bot Telegram</span></div>${serverAlerts.slice(0,4).map(a=>`<div class="alert-row"><div><b>${clean(a.title)}</b><div class="m" style="font-size:11px">${clean(a.body)}</div></div><span class="lg-tag" style="white-space:nowrap">${clean(a.badge||'Alerta')}</span></div>`).join('')}</div>`
+    : '';
+
   const board = `<div class="agents-grid">${sorted.map(ag=>{
     const st = ag.stats || {};
     const pl = +((ag.bankCurrent||100)-(ag.bankStart||100)).toFixed(2);
     const active = activeAgentId === ag.id;
     const rngTxt = ag.strategy?.mode==='combos' ? '4€–8€' : '5€–10€';
     const lrnCnt = (ag.journal||[]).length;
+    const clvTxt = st.clvCount ? ` · CLV ${sgn(st.clvAvg||0)}` : '';
     return`<button type="button" class="ag-card ${active?'active':''}" style="--ac:${ag.color||'#6366f1'}" data-ag="${ag.id}">
       <div class="ag-head"><span class="ag-name">${ag.icon} ${clean(ag.name)}</span><span class="m" style="color:${pl>=0?'var(--g)':'var(--red)'};font-weight:700">${pl>=0?'+':''}${pl.toFixed(2)}€</span></div>
       <div class="ag-bank num">${(+ag.bankCurrent||100).toFixed(2)}€</div>
       <div class="ag-stats"><span>${st.greens||0}G / ${st.reds||0}R</span><span>${st.pending||0} em jogo</span><span>ROI ${st.staked?sgn(st.roi||0):'—'}</span></div>
-      <div class="m" style="font-size:11px">💶 Gestão: <b>${rngTxt}</b>${lrnCnt?` · 🧠 ${lrnCnt} dia${lrnCnt>1?'s':''}`:''}</div>
+      <div class="m" style="font-size:11px">💶 Gestão: <b>${rngTxt}</b>${lrnCnt?` · 🧠 ${lrnCnt}d`:''}${clvTxt}</div>
       <div class="m" style="font-size:11.5px;line-height:1.3">${clean(ag.role)}</div>
     </button>`;
   }).join('')}</div>`;
@@ -2760,7 +2888,13 @@ function renderAgentes(){
       : '';
     const scoutLine = (x.scouting?.reasons?.length ? x.scouting.reasons.join(' · ') : x.formNote) || '';
     const stkPill = x.stakeReason ? ` · <span class="lg-tag" title="${clean(x.stakeReason)}">${x.stakeTier==='alta'?'🔥':'💶'} ${clean(x.stakeReason)}</span>` : '';
-    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${fundPillHtml} ${formPillHtml}</div>${scoutLine?`<div class="m" style="font-size:11.5px">🎯 ${clean(scoutLine)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b>${stkPill}</span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
+    const liveMatchOdd = x.status==='PENDING' ? findMatchingLiveLeg(x)?.o : null;
+    const clvVal = x.clv != null ? +x.clv : (liveMatchOdd > 1.01 ? (+x.odd / liveMatchOdd - 1) : null);
+    const clvClose = x.closeOdd ?? liveMatchOdd;
+    const clvPill = clvVal != null && Math.abs(clvVal) >= 0.001
+      ? `<span class="clv-pill ${clvVal>=0?'pos':'neg'}" title="Closing Line Value vs odd de fecho">CLV ${sgn(clvVal)}${clvClose?` (@${(+clvClose).toFixed(2)})`:''}</span>`
+      : '';
+    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${fundPillHtml} ${formPillHtml} ${clvPill}</div>${scoutLine?`<div class="m" style="font-size:11.5px">🎯 ${clean(scoutLine)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b>${stkPill}</span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
   }).join('');
 
   return`<div class="row" style="margin:0 0 12px">
@@ -2770,7 +2904,7 @@ function renderAgentes(){
       <button type="button" class="chip ${activeAgentId==='ALL'?'on':''}" data-ag="ALL">Ver todos</button>
     </div>
   </div>
-  ${simBanner}${board}${spotlightHtml}${detailHtml}
+  ${simBanner}${combDash}${chartHtml}${alertsHtml}${board}${spotlightHtml}${detailHtml}
   <div class="toolbar">${[['ALL','Todas'],['PENDING','⏳ Em jogo'],['GREEN','🟢 Green'],['RED','🔴 Red']].map(([k,t])=>`<button type="button" class="chip ${simFlt===k?'on':''}" data-sf="${k}">${t}</button>`).join('')}</div>
   ${itemCards||'<div class="card"><p class="m" style="margin:0">Sem apostas neste filtro ainda.</p></div>'}`;
 }
@@ -3258,7 +3392,12 @@ function analyzeLegFactors(l){
   // 7) Árbitro
   factors.push({name:'⚖️ Arbitragem',imp:0,detail:c.ctx?.referee?`Árbitro: ${c.ctx.referee}`:'Árbitro ainda não divulgado pela liga'});
 
-  // 8) Consenso dos 5 Agentes (já considerando os 6 pilares)
+  // 7.5) Confronto Direto (H2H) & Descanso / Back-to-Back
+  const h2hDet = c.ctx?.h2h?.summary || 'H2H n/d';
+  const restDet = (c.ctx?.home?.restLabel || c.ctx?.away?.restLabel) ? `Casa: ${c.ctx.home?.restLabel||'—'} · Fora: ${c.ctx.away?.restLabel||'—'}` : 'Descanso n/d';
+  factors.push({name:'⚔️ H2H & 🔋 Descanso/B2B',imp:c.h2hRestAdj||0,detail:`${h2hDet} | ${restDet}`});
+
+  // 8) Consenso dos 5 Agentes (já considerando os 7 pilares)
   const votes=agentVotesForLeg(l);
   factors.push({name:'🤖 Consenso Agentes',imp:votes.length>=2?0.008:votes.length===0?-0.008:0,detail:`Fund. ${c.fundScore}/100 · ${votes.length?`${votes.length}/5 aprovam (${votes.map(v=>v.icon).join(' ')})`:'0/5 agentes aprovam nos filtros atuais'}`});
 
@@ -3532,6 +3671,14 @@ function answerEventSubIntent(e, q, isFollowUp){
       return`<div class="adv-box"><b>${isH?'🏠':'✈️'} ${clean(name)}${t?.rank?` (#${t.rank})`:''}</b><div class="m">Registo: <b>${clean(t?.record||'—')}</b>${t?.splitRec?` · ${isH?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}</div>${teamFormStr(t)?renderFormBadges(teamFormStr(t)):''}${metrics?`<div class="m" style="margin-top:3px">${metrics}</div>`:''}${t?.last5?.length?`<div class="m">Últimos: ${t.last5.map(clean).join(' · ')}</div>`:''}${t?.avgF!=null?`<div class="m">Média U5: <b>${t.avgF}</b> marcados / <b>${t.avgA}</b> sofridos</div>`:''}</div>`;
     };
     return head+box(EV[e][1],ctx.home,true)+box(EV[e][2],ctx.away,false);
+  }
+
+  // Sub-intenção: Confronto Direto (H2H) / Descanso / Back-to-Back
+  if(/\b(h2h|confronto|direto|historico|descanso|fadiga|cansado|b2b|back to back)\b/.test(q)){
+    if(!ctx)return head+`<div class="adv-box"><div class="m">Sem dados de H2H ou descanso disponíveis para este jogo.</div></div>`;
+    const h2hBox=ctx.h2h?`<div class="adv-box"><b>⚔️ Confronto Direto: ${clean(ctx.h2h.summary)}</b>${(ctx.h2h.recent||[]).slice(0,5).map(r=>`<div class="m">${clean(r.date)}: ${clean(r.home)} <b>${clean(r.score)}</b> ${clean(r.away)}</div>`).join('')}</div>`:`<div class="adv-box"><div class="m">Sem confrontos diretos recentes registados.</div></div>`;
+    const rBox=`<div class="adv-box"><b>🔋 Descanso / Fadiga</b><div class="m">🏠 ${clean(EV[e][1])}: <b>${clean(ctx.home?.restLabel||'n/d')}</b></div><div class="m">✈️ ${clean(EV[e][2])}: <b>${clean(ctx.away?.restLabel||'n/d')}</b></div></div>`;
+    return head+h2hBox+rBox;
   }
 
   // Sub-intenção: Árbitro / estádio
@@ -3850,8 +3997,10 @@ Promise.all([
   fetch('./context.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
   fetch('./shadow.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
   fetch('./combos_history.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
-]).then(([d,s,ag,ctx,sh,ch])=>{
+  fetch('./alerts.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
+]).then(([d,s,ag,ctx,sh,ch,al])=>{
   let chg=false;
+  if(al&&Array.isArray(al.alerts)){serverAlerts=al.alerts;chg=true}
   if(ch&&Array.isArray(ch.days)){combosHistory=ch;chg=true}
   if(Array.isArray(sh))shadowOdds=sh;
   if(ctx&&ctx.matches){matchContext=ctx.matches;chg=true}

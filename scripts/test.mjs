@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory } from './fetch_odds.mjs';
+import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines } from './fetch_odds.mjs';
 import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake } from './agents.mjs';
+import { buildAlertMessages, sendTelegramAlert } from './notify_telegram.mjs';
 
 test('liquidação', () => {
   assert.equal(g({ market: 'h2h', side: 'home' }, 2, 1), 'GREEN');
@@ -174,4 +175,52 @@ test('histórico 7 dias das 5 combinadas: retenção e limites', () => {
   const combos = buildDailyFiveCombos(cands, now);
   assert.ok(combos.length >= 3);
   assert.ok(combos.every((c) => c.odd <= 25 && c.pModel >= 0.04));
+});
+
+test('7.º pilar: H2H e fadiga Back-to-Back (NBA) ajustam fundamento', () => {
+  const ctx = {
+    h2h: { summary: 'Home leads 4-1', homeWins: 4, awayWins: 1, draws: 0, total: 5 },
+    home: { form: 'WWLWW', restDays: 3, isB2B: false, injuryImpact: { score: 0 } },
+    away: { form: 'WWLWW', restDays: 1, isB2B: true, injuryImpact: { score: 0 } },
+  };
+  const hAdj = computeContextAdjustment({ sport: 'B', market: 'h2h', side: 'home', odd: 1.8, pModel: 0.54, ev: -0.028 }, ctx);
+  const aAdj = computeContextAdjustment({ sport: 'B', market: 'h2h', side: 'away', odd: 2.05, pModel: 0.46, ev: -0.057 }, ctx);
+  assert.ok(hAdj.scouting.pillars.h2hRest > 0);
+  assert.ok(aAdj.scouting.pillars.h2hRest < 0);
+  assert.ok(hAdj.fundScore > aAdj.fundScore);
+  assert.ok(hAdj.scouting.reasons.some((r) => /Back-to-Back/i.test(r)));
+});
+
+test('rastreador CLV por agente e estatísticas de fecho', () => {
+  const now = Date.now();
+  const st = createEmptyAgentsState();
+  const val = st.agents.find((a) => a.id === 'valor');
+  const sim = {
+    model: { buckets: {} },
+    picks: [{ id: 'c1', key: 'e1:h2h:home:', eventId: 'e1', agentId: 'valor', sport: 'B', market: 'h2h', side: 'home', odd: 2.10, pModel: 0.52, stake: 7, pnl: 7.7, status: 'GREEN', commenceTime: new Date(now + 36e5).toISOString(), settledAt: now }],
+    tickets: [],
+  };
+  updateAgentClosingLines(sim, [], [{ key: 'e1:h2h:home:', eventId: 'e1', market: 'h2h', side: 'home', odd: 2.05, close: 1.90 }], now);
+  assert.equal(sim.picks[0].closeOdd, 1.9);
+  assert.ok(sim.picks[0].clv > 0.1);
+  reviewAllAgents(st, sim, sim.picks, now);
+  assert.equal(val.stats.clvCount, 1);
+  assert.equal(val.stats.clvBeatRate, 1);
+  assert.ok(val.stats.clvAvg > 0.1);
+});
+
+test('alertas Telegram: formata mensagens e ignora com segurança sem secrets', async () => {
+  const st = createEmptyAgentsState();
+  const { alerts, telegramText } = buildAlertMessages({
+    settled: [{ id: 's1', agentId: 'conservador', label: 'Vencedor Boston', home: 'Boston', away: 'Miami', score: '112-104', status: 'GREEN', pnl: 4.5 }],
+    newPicks: [{ id: 'p1', agentId: 'valor', label: 'Vencedor Lakers', home: 'Lakers', away: 'Sixers', odd: 1.75, stake: 9, fundScore: 74, stakeTier: 'alta', ev: 0.06, scouting: { reasons: ['FG%/3P%: 49%/39% vs 44%/33%'] } }],
+    agentsState: st,
+    contextMatches: { ev1: { home: { injuries: [{ name: 'Star Player', status: 'Out', impact: 'alto', statSummary: '25.0 pts · 34 min' }] }, away: { injuries: [] } } },
+    events: [{ id: 'ev1', home_team: 'Team A', away_team: 'Team B' }],
+  });
+  assert.ok(alerts.length === 3);
+  assert.ok(telegramText.includes('Alta convicção') || telegramText.includes('Vencedor Lakers'));
+  const res = await sendTelegramAlert(telegramText, {});
+  assert.equal(res.sent, false);
+  assert.equal(res.reason, 'missing_secrets');
 });

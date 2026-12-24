@@ -14,7 +14,10 @@
     "staked": 2,
     "pnl": 1.77,
     "roi": 0.885,
-    "winRate": 1
+    "winRate": 1,
+    "clvAvg": 0,
+    "clvCount": 0,
+    "clvBeatRate": 0
   },
   "strategy": {
     "minProb": 0.34,
@@ -62,7 +65,7 @@
   "journal": [
     {
       "date": "2026-12-24",
-      "at": 1798116547997,
+      "at": 1798118039366,
       "settled": 5,
       "greens": 4,
       "reds": 1,

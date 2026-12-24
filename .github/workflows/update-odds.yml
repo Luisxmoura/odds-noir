@@ -48,20 +48,22 @@ jobs:
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           FORCE_ALL: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.mode == 'full' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node scripts/fetch_odds.mjs ${{ steps.mode.outputs.flag }}
 
       - name: Commit, push e reconstruir GitHub Pages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "$(git status --porcelain -- odds.json sim.json agents.json agent.json shadow.json context.json combos_history.json)" ]; then
+          if [ -z "$(git status --porcelain -- odds.json sim.json agents.json agent.json shadow.json context.json combos_history.json alerts.json)" ]; then
             echo "Sem alterações."
             exit 0
           fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add odds.json sim.json agents.json agent.json shadow.json context.json combos_history.json
+          git add odds.json sim.json agents.json agent.json shadow.json context.json combos_history.json alerts.json
           git commit -m "chore: atualizar odds, apostas simuladas e agentes"
           git pull --rebase origin main
           git push origin HEAD:main

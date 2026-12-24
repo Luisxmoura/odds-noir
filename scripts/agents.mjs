@@ -417,7 +417,39 @@ export function computeContextAdjustment(candidate, ctx) {
     reasons.push(`Baixas relevantes travam ritmo ofensivo`);
   }
 
-  const delta = clamp(formDelta + offDelta + defDelta + homeDelta + injDelta, -0.10, 0.10);
+  // 6) Confronto Direto (H2H) & Descanso / Fadiga (Back-to-Back NBA / Congestão Futebol)
+  let h2hRestDelta = 0;
+  if (ctx.h2h?.total >= 2 && dir) {
+    const h2hDiff = (Number(ctx.h2h.homeWins) - Number(ctx.h2h.awayWins)) / Number(ctx.h2h.total);
+    h2hRestDelta += clamp(h2hDiff * 0.018, -0.015, 0.015) * dir;
+    if (Math.abs(h2hDiff) >= 0.4) {
+      reasons.push(`H2H: ${ctx.h2h.homeWins}V-${ctx.h2h.draws || 0}E-${ctx.h2h.awayWins}D`);
+    }
+  }
+  if (sp === 'B') {
+    if (h.isB2B && !a.isB2B) {
+      if (dir) h2hRestDelta += -0.024 * dir;
+      else if (candidate.market === 'totals') h2hRestDelta += side === 'under' ? 0.010 : -0.010;
+      reasons.push('⚡ Back-to-Back casa (fadiga)');
+    } else if (a.isB2B && !h.isB2B) {
+      if (dir) h2hRestDelta += 0.024 * dir;
+      else if (candidate.market === 'totals') h2hRestDelta += side === 'under' ? 0.010 : -0.010;
+      reasons.push('⚡ Back-to-Back fora (fadiga)');
+    } else if (dir && h.restDays != null && a.restDays != null && Math.abs(h.restDays - a.restDays) >= 2) {
+      h2hRestDelta += clamp((h.restDays - a.restDays) * 0.005, -0.012, 0.012) * dir;
+    }
+  } else if (sp === 'F' && dir) {
+    if (h.isCongested && (a.restDays ?? 0) >= 6) {
+      h2hRestDelta += -0.015 * dir;
+      reasons.push(`⚡ Fadiga casa (${h.restDays}d vs ${a.restDays}d)`);
+    } else if (a.isCongested && (h.restDays ?? 0) >= 6) {
+      h2hRestDelta += 0.015 * dir;
+      reasons.push(`⚡ Fadiga fora (${a.restDays}d vs ${h.restDays}d)`);
+    }
+  }
+  h2hRestDelta = clamp(h2hRestDelta, -0.030, 0.030);
+
+  const delta = clamp(formDelta + offDelta + defDelta + homeDelta + injDelta + h2hRestDelta, -0.10, 0.10);
   const pAdj = +clamp(Number(candidate.pModel) + delta, 0.04, 0.96).toFixed(4);
   const evAdj = +(pAdj * Number(candidate.odd) - 1).toFixed(4);
   const fundScore = Math.round(clamp(50 + delta * 420, 10, 95));
@@ -454,6 +486,7 @@ export function computeContextAdjustment(candidate, ctx) {
         def: +defDelta.toFixed(4),
         home: +homeDelta.toFixed(4),
         inj: +injDelta.toFixed(4),
+        h2hRest: +h2hRestDelta.toFixed(4),
       },
     },
   };
@@ -674,7 +707,17 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
     const winRate = done.length > 0 ? +(greens / done.length).toFixed(4) : 0;
 
     agent.bankCurrent = +(Number(agent.bankStart || 100) + pnl).toFixed(2);
-    agent.stats = { greens, reds, voids, pending, staked, pnl, roi, winRate };
+    // CLV (Closing Line Value) por agente — mede se aposta antes da odd descer
+    const clvItems = [];
+    for (const x of myItems) {
+      if (Array.isArray(x.legs)) {
+        for (const l of x.legs) if (Number.isFinite(Number(l.clv))) clvItems.push(Number(l.clv));
+      } else if (Number.isFinite(Number(x.clv))) clvItems.push(Number(x.clv));
+    }
+    const clvCount = clvItems.length;
+    const clvAvg = clvCount ? +(clvItems.reduce((a, v) => a + v, 0) / clvCount).toFixed(4) : 0;
+    const clvBeatRate = clvCount ? +(clvItems.filter((v) => v > 0).length / clvCount).toFixed(4) : 0;
+    agent.stats = { greens, reds, voids, pending, staked, pnl, roi, winRate, clvAvg, clvCount, clvBeatRate };
 
     // Aprendizagem diária ativa (online + últimos 30 dias)
     const s = agent.strategy;
@@ -745,6 +788,9 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
       }
     } else {
       lessons.push(`${recent.length}/4 apostas resolvidas nos últimos 30 dias para recalibração global.`);
+    }
+    if (clvCount >= 2) {
+      lessons.push(`CLV médio: ${clvAvg >= 0 ? '+' : ''}${(clvAvg * 100).toFixed(1)}% em ${clvCount} apostas (${Math.round(clvBeatRate * 100)}% acima do fecho).`);
     }
 
     // 4) Gestão dinâmica 5%–10%: protege em drawdown (>12%) e acelera em lucro consistente

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadAgents, selectAgentPicks, reviewAllAgents } from './agents.mjs';
+import { buildAlertMessages, sendTelegramAlert } from './notify_telegram.mjs';
 
 // Modos:
 //   node scripts/fetch_odds.mjs                  -> manhã: fecha resultados, recolhe odds+contexto e cria apostas dos 5 agentes
@@ -581,6 +582,8 @@ function addDailySimulations(sim, agentsState, events, contextMatches = {}) {
   const candidates = extractCandidateLegs(events, sim.model);
   let totalPicks = 0;
   let totalTickets = 0;
+  const newPicks = [];
+  const newTickets = [];
   const now = Date.now();
   const perAgentLog = [];
 
@@ -601,8 +604,8 @@ function addDailySimulations(sim, agentsState, events, contextMatches = {}) {
     ]);
 
     const { picks, tickets } = selectAgentPicks(agent, candidates, pendingForAgent, now, contextMatches);
-    if (picks.length) sim.picks.unshift(...picks);
-    if (tickets.length) sim.tickets.unshift(...tickets);
+    if (picks.length) { sim.picks.unshift(...picks); newPicks.push(...picks); }
+    if (tickets.length) { sim.tickets.unshift(...tickets); newTickets.push(...tickets); }
     totalPicks += picks.length;
     totalTickets += tickets.length;
     perAgentLog.push(`${agent.icon} ${agent.name}: +${picks.length} simples, +${tickets.length} combinadas`);
@@ -610,7 +613,42 @@ function addDailySimulations(sim, agentsState, events, contextMatches = {}) {
 
   sim.picks = sim.picks.slice(0, 500);
   sim.tickets = sim.tickets.slice(0, 150);
-  return { addedPicks: totalPicks, addedTickets: totalTickets, perAgentLog };
+  return { addedPicks: totalPicks, addedTickets: totalTickets, newPicks, newTickets, perAgentLog };
+}
+
+// ---------- Rastreador de CLV (Closing Line Value) por Agente ----------
+export function updateAgentClosingLines(sim, events = [], shadow = [], now = Date.now()) {
+  const closeMap = new Map();
+  const keyNoLine = (x) => `${x.eventId}:${x.market}:${x.side}:${x.line ?? ''}`;
+  for (const s of shadow || []) {
+    const o = Number(s?.close ?? s?.odd);
+    if (!(o > 1.01)) continue;
+    if (s.key) closeMap.set(s.key, o);
+    closeMap.set(keyNoLine(s), o);
+  }
+  if (Array.isArray(events) && events.length) {
+    for (const c of extractCandidateLegs(events, sim?.model || { buckets: {} })) {
+      if (!(Number(c.odd) > 1.01)) continue;
+      if (Date.parse(c.commenceTime || '') > now - 15 * 60 * 1000) {
+        if (c.key) closeMap.set(c.key, Number(c.odd));
+        closeMap.set(keyNoLine(c), Number(c.odd));
+      }
+    }
+  }
+  const apply = (item) => {
+    if (!item || item.legacy || !(Number(item.odd) > 1.01)) return;
+    const isPending = item.status === 'PENDING';
+    if (!isPending && item.closeOdd != null && item.clv != null) return;
+    const co = (item.key && closeMap.get(item.key)) || closeMap.get(keyNoLine(item));
+    if (!(co > 1.01)) return;
+    item.closeOdd = +Number(co).toFixed(2);
+    item.clv = +(Number(item.odd) / Number(co) - 1).toFixed(4);
+  };
+  for (const p of sim?.picks || []) apply(p);
+  for (const tk of sim?.tickets || []) {
+    if (tk.legacy) continue;
+    for (const l of tk.legs || []) apply(l);
+  }
 }
 
 // ---------- Ténis complementar (Unibet/Kambi) ----------
@@ -1035,7 +1073,7 @@ async function fetchEuroleagueContext(events) {
       );
     }
 
-    const buildTeamStats = (teamName) => {
+    const buildTeamStats = (teamName, targetKickoffMs = Date.now()) => {
       const myRaw = teamGamesMap.get(teamName) || [];
       if (!myRaw.length) return null;
       let wins = 0, losses = 0, hw = 0, hl = 0, aw = 0, al = 0;
@@ -1054,6 +1092,7 @@ async function fetchEuroleagueContext(events) {
           opp: String(isH ? g.away.name : g.home.name).slice(0, 24),
           ha: isH ? 'vs' : '@',
           date: fmtShortDate(g.date),
+          rawDate: g.date,
           mySc,
           opSc,
           code: g.code != null ? String(g.code) : null,
@@ -1105,6 +1144,8 @@ async function fetchEuroleagueContext(events) {
         stl: bc ? +(stl / bc).toFixed(1) : null,
         blk: bc ? +(blk / bc).toFixed(1) : null,
       };
+      const restDates = myGames.map((x) => x.rawDate).filter(Boolean);
+      const restInfo = computeRestInfo(restDates, targetKickoffMs, true);
       return {
         record: `${wins}-${losses}`,
         homeRec: `${hw}-${hl}`,
@@ -1117,6 +1158,7 @@ async function fetchEuroleagueContext(events) {
         avgA: deepStats.oppg,
         stats: deepStats,
         starters,
+        ...restInfo,
         injuries: [],
         injuryImpact: summarizeInjuryImpact([]),
       };
@@ -1124,13 +1166,30 @@ async function fetchEuroleagueContext(events) {
 
     const out = {};
     for (const ev of euEvents) {
-      const home = buildTeamStats(ev.home_team);
-      const away = buildTeamStats(ev.away_team);
+      const targetMs = Date.parse(ev.commence_time);
+      const home = buildTeamStats(ev.home_team, targetMs);
+      const away = buildTeamStats(ev.away_team, targetMs);
       if (home) home.splitRec = home.homeRec;
       if (away) away.splitRec = away.awayRec;
+      const h2hGames = played.filter(
+        (g) =>
+          (euroNamesMatch(g.home.name, ev.home_team) && euroNamesMatch(g.away.name, ev.away_team)) ||
+          (euroNamesMatch(g.home.name, ev.away_team) && euroNamesMatch(g.away.name, ev.home_team))
+      ).slice(-5);
+      let hW = 0, aW = 0;
+      const h2hRecent = h2hGames.map((g) => {
+        const direct = euroNamesMatch(g.home.name, ev.home_team);
+        const hs = Number(g.home.score) || 0, as = Number(g.away.score) || 0;
+        const myH = direct ? hs : as, myA = direct ? as : hs;
+        if (myH > myA) hW++; else if (myA > myH) aW++;
+        return { date: fmtShortDate(g.date), home: g.home.name, away: g.away.name, score: `${hs}-${as}` };
+      });
+      const h2h = h2hGames.length
+        ? { summary: `H2H: ${hW}V - ${aW}D`, homeWins: hW, awayWins: aW, draws: 0, total: h2hGames.length, recent: h2hRecent }
+        : null;
       const upMatch = allGames.find(
         (g) =>
-          Math.abs(Date.parse(g.date || 0) - Date.parse(ev.commence_time)) < 36 * 36e5 &&
+          Math.abs(Date.parse(g.date || 0) - targetMs) < 36 * 36e5 &&
           euroNamesMatch(g.home?.name, ev.home_team) &&
           euroNamesMatch(g.away?.name, ev.away_team)
       );
@@ -1140,6 +1199,7 @@ async function fetchEuroleagueContext(events) {
           venue: upMatch?.venue?.name || null,
           referee: refs || null,
           source: 'EuroLeague Feed',
+          h2h,
           home,
           away,
         };
@@ -1172,6 +1232,61 @@ function extractTeamLeaders(sum, teamName) {
     out.push({ name: String(top.athlete.displayName), value: String(top.displayValue || ''), label: String(lbl) });
   }
   return out;
+}
+
+function computeRestInfo(datesIso, kickoffMs, isBasket = false) {
+  const kMs = Number.isFinite(kickoffMs) ? kickoffMs : Date.now();
+  const past = (datesIso || [])
+    .map((d) => Date.parse(d || ''))
+    .filter((t) => Number.isFinite(t) && t < kMs - 36e5)
+    .sort((a, b) => b - a);
+  if (!past.length) return { restDays: null, isB2B: false, isCongested: false, restLabel: null };
+  const hours = (kMs - past[0]) / 36e5;
+  const restDays = Math.max(0, Math.round(hours / 24));
+  if (isBasket) {
+    const isB2B = hours <= 32;
+    const restLabel = isB2B ? '⚡ Back-to-Back (B2B)' : restDays >= 4 ? `💤 Descansada (${restDays}d)` : `${restDays}d descanso`;
+    return { restDays, isB2B, isCongested: false, restLabel };
+  }
+  const isCongested = hours <= 80;
+  const restLabel = isCongested ? `⚡ Fadiga (${restDays}d)` : restDays >= 6 ? `💤 Descansada (${restDays}d)` : `${restDays}d descanso`;
+  return { restDays, isB2B: false, isCongested, restLabel };
+}
+
+function extractH2hFromSummary(sum, homeTeam, awayTeam) {
+  const ser = Array.isArray(sum?.seasonseries) ? sum.seasonseries[0] : null;
+  if (!ser) return null;
+  const doneEvs = (ser.events || []).filter((ev) => ev?.status === 'post' || ev?.statusType?.completed);
+  let homeWins = 0, awayWins = 0, draws = 0;
+  const recent = [];
+  for (const ev of doneEvs.slice(0, 5)) {
+    const cs = ev?.competitors || [];
+    if (cs.length !== 2) continue;
+    const hc = cs.find((c) => c.homeAway === 'home') || cs[0];
+    const ac = cs.find((c) => c.homeAway === 'away') || cs[1];
+    const hNm = hc?.team?.displayName || hc?.team?.shortDisplayName || '';
+    const aNm = ac?.team?.displayName || ac?.team?.shortDisplayName || '';
+    const hs = Number(hc?.score);
+    const as = Number(ac?.score);
+    if (!Number.isFinite(hs) || !Number.isFinite(as)) continue;
+    const direct = sgTeamMatch(hNm, homeTeam);
+    const myH = direct ? hs : as;
+    const myA = direct ? as : hs;
+    if (myH > myA) homeWins++;
+    else if (myA > myH) awayWins++;
+    else draws++;
+    recent.push({ date: fmtShortDate(ev.date), home: hNm, away: aNm, score: `${hs}-${as}` });
+  }
+  const total = homeWins + awayWins + draws;
+  if (!total) return null;
+  return {
+    summary: ser.summary || `H2H: ${homeWins}V-${draws}E-${awayWins}D`,
+    homeWins,
+    awayWins,
+    draws,
+    total,
+    recent,
+  };
 }
 
 function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
@@ -1285,6 +1400,9 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
         bttsRate: cntS ? Math.round((bttsCnt / cntS) * 100) : null,
       };
 
+  const restDates = (l5?.events || []).map((x) => x?.gameDate).filter(Boolean);
+  const restInfo = computeRestInfo(restDates, extra.kickoffMs, isNba);
+
   return {
     record: overall,
     rank: standing.rank,
@@ -1297,6 +1415,7 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
     stats,
     leaders,
     starters: extra.starters || [],
+    ...restInfo,
     injuries,
     injuryImpact,
   };
@@ -1522,12 +1641,17 @@ async function fetchMatchContext(events) {
     const hSoc = !isNba ? buildSoccerDeepStats(hit.espnPath, sum, ev.home_team) : { deep: {}, starters: [] };
     const aSoc = !isNba ? buildSoccerDeepStats(hit.espnPath, sum, ev.away_team) : { deep: {}, starters: [] };
 
+    const h2h = extractH2hFromSummary(sum, ev.home_team, ev.away_team);
+    const kickoffMs = Date.parse(ev.commence_time);
+
     matches[String(ev.id)] = {
       venue,
       referee,
       source: isNba ? 'ESPN' : (sgHome || sgAway ? 'ESPN + Boletim Médico' : 'ESPN'),
+      h2h,
       home: parseEspnTeamStats(homeComp, sum, ev.home_team, true, {
         isNba,
+        kickoffMs,
         nbaPlayerMap,
         nbaTeamStats: isNba ? nbaStatsCache.get(String(homeComp?.team?.id || '')) : null,
         soccerDeepStats: hSoc.deep,
@@ -1536,6 +1660,7 @@ async function fetchMatchContext(events) {
       }),
       away: parseEspnTeamStats(awayComp, sum, ev.away_team, false, {
         isNba,
+        kickoffMs,
         nbaPlayerMap,
         nbaTeamStats: isNba ? nbaStatsCache.get(String(awayComp?.team?.id || '')) : null,
         soccerDeepStats: aSoc.deep,
@@ -1741,14 +1866,21 @@ async function main() {
   }
 
   let eventsForSnapshot = Array.isArray(existingOdds?.events) ? existingOdds.events : [];
+  let ctxForAlerts = existsSync(root('context.json')) ? (JSON.parse(readFileSync(root('context.json'), 'utf8'))?.matches || {}) : {};
+  let newPicksForAlerts = [];
+  let newTicketsForAlerts = [];
+
   if (!SETTLE_ONLY) {
     const events = await fetchOdds(eventsForSnapshot);
     eventsForSnapshot = events;
     const context = await fetchMatchContext(events);
+    ctxForAlerts = context.matches;
     writeJsonAtomic(root('context.json'), context, 0);
     console.log(`Contexto profundo recolhido (ESPN + SportsGambler + EuroLeague): ${Object.keys(context.matches).length}/${events.length} jogos.`);
     const r = addDailySimulations(sim, agentsState, events, context.matches);
-    console.log(`Novas apostas multi-agente (6 pilares fundamentais): +${r.addedPicks} simples, +${r.addedTickets} combinadas.`);
+    newPicksForAlerts = r.newPicks || [];
+    newTicketsForAlerts = r.newTickets || [];
+    console.log(`Novas apostas multi-agente (7 pilares fundamentais): +${r.addedPicks} simples, +${r.addedTickets} combinadas.`);
     for (const line of r.perAgentLog) console.log(`  ${line}`);
     // Atualiza contagem "pending" nos stats após adicionar apostas novas
     for (const ag of agentsState.agents) {
@@ -1770,6 +1902,33 @@ async function main() {
       events,
     }, 0);
     console.log(`Odds recolhidas: ${events.length} jogos.`);
+  }
+
+  // Atualizar CLV (Closing Line Value) de todas as apostas dos agentes
+  updateAgentClosingLines(sim, eventsForSnapshot, shadow);
+  // Recalcular stats (incl. CLV) caso tenha havido novas apostas ou novas odds de fecho
+  if (!SETTLE_ONLY || settled.length) reviewAllAgents(agentsState, sim, []);
+
+  // Gerar alerts.json e enviar alertas para Telegram (se secrets configurados)
+  const prevAlertsData = existsSync(root('alerts.json')) ? JSON.parse(readFileSync(root('alerts.json'), 'utf8')) : { alerts: [] };
+  const prevAlerts = Array.isArray(prevAlertsData?.alerts) ? prevAlertsData.alerts : [];
+  const prevIds = new Set(prevAlerts.map((a) => a.id));
+  const { alerts: freshAlerts, telegramText } = buildAlertMessages({
+    settled,
+    newPicks: newPicksForAlerts,
+    newTickets: newTicketsForAlerts,
+    agentsState,
+    contextMatches: ctxForAlerts,
+    events: eventsForSnapshot,
+  });
+  const trulyNew = freshAlerts.filter((a) => !prevIds.has(a.id));
+  const mergedAlerts = [...trulyNew, ...prevAlerts].slice(0, 25);
+  writeJsonAtomic(root('alerts.json'), { updatedAt: Date.now(), alerts: mergedAlerts });
+  if (trulyNew.length && telegramText) {
+    const newTgText = trulyNew
+      .map((a) => `<b>${a.title.replace(/</g, '&lt;')}</b>\n${a.body.replace(/</g, '&lt;')}`)
+      .join('\n\n');
+    await sendTelegramAlert(`<b>📊 Prognostik — Atualização</b>\n\n${newTgText}`);
   }
 
   ensureDailyCombosSnapshot(combosHistory, eventsForSnapshot, sim.model);

@@ -1,0 +1,29 @@
+{
+  "updatedAt": 1798118039379,
+  "alerts": [
+    {
+      "id": "inj_27f9cdb61e3a6efa81053e42f017fbf4_home_jalen_johnson",
+      "type": "injury",
+      "at": 1798118039378,
+      "title": "🚑 Baixa crítica: Atlanta Hawks",
+      "body": "Jalen Johnson (19.7 pts · 33 min) — Out para Atlanta Hawks - Detroit Pistons",
+      "badge": "🚑 Baixa crítica"
+    },
+    {
+      "id": "inj_338167cb668384462a7a143b13009b8f_home_franz_wagner",
+      "type": "injury",
+      "at": 1798118039378,
+      "title": "🚑 Baixa crítica: Orlando Magic",
+      "body": "Franz Wagner (24.7 pts · 36 min) — Out para Orlando Magic - Charlotte Hornets",
+      "badge": "🚑 Baixa crítica"
+    },
+    {
+      "id": "inj_338167cb668384462a7a143b13009b8f_away_moussa_diabate",
+      "type": "injury",
+      "at": 1798118039378,
+      "title": "🚑 Baixa crítica: Charlotte Hornets",
+      "body": "Moussa Diabate (9.8 pts · 30 min) — Out para Orlando Magic - Charlotte Hornets",
+      "badge": "🚑 Baixa crítica"
+    }
+  ]
+}
