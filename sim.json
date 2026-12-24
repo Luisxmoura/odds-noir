@@ -1,56 +1,72 @@
 {
-  "updatedAt": 1798057329676,
+  "updatedAt": 1798071777263,
   "bankStart": 100,
-  "bankCurrent": 99,
+  "bankCurrent": 99.31,
   "model": {
     "version": 1,
-    "settledCount": 8,
-    "greens": 4,
-    "reds": 4,
+    "settledCount": 20,
+    "greens": 10,
+    "reds": 10,
     "voids": 0,
-    "brierSum": 2.026874,
-    "brierBaseSum": 2.026874,
-    "slope": 0.997,
+    "brierSum": 4.585612,
+    "brierBaseSum": 4.585612,
+    "slope": 1.0259,
     "buckets": {
       "sp:B": {
-        "n": 8,
-        "w": 4,
-        "e": 4,
-        "pnl": -0.14,
-        "staked": 8,
+        "n": 20,
+        "w": 10,
+        "e": 10,
+        "pnl": -1.17,
+        "staked": 20,
         "bias": 0
       },
       "sm:B_totals_under": {
-        "n": 2,
-        "w": 2,
-        "e": 1.0095,
-        "pnl": 1.82,
-        "staked": 2,
-        "bias": 0.45
+        "n": 5,
+        "w": 3,
+        "e": 2.4951,
+        "pnl": 0.79,
+        "staked": 5,
+        "bias": 0.1772
       },
       "od:mid": {
-        "n": 8,
-        "w": 4,
-        "e": 4,
-        "pnl": -0.14,
-        "staked": 8,
-        "bias": 0
+        "n": 16,
+        "w": 8,
+        "e": 8.2037,
+        "pnl": -0.78,
+        "staked": 16,
+        "bias": -0.0364
       },
       "sm:B_totals_over": {
-        "n": 2,
-        "w": 0,
-        "e": 0.9905,
-        "pnl": -2,
-        "staked": 2,
-        "bias": -0.45
+        "n": 5,
+        "w": 2,
+        "e": 2.5049,
+        "pnl": -1.15,
+        "staked": 5,
+        "bias": -0.1772
       },
       "sm:B_h2h": {
-        "n": 4,
-        "w": 2,
-        "e": 2,
-        "pnl": 0.04,
-        "staked": 4,
+        "n": 10,
+        "w": 5,
+        "e": 5,
+        "pnl": -0.81,
+        "staked": 10,
         "bias": 0
+      },
+      "od:dog": {
+        "n": 3,
+        "w": 1,
+        "e": 1.0429,
+        "pnl": -0.7,
+        "staked": 3,
+        "bias": -0.0188
+      },
+      "od:fav": {
+        "n": 1,
+        "w": 1,
+        "e": 0.7534,
+        "pnl": 0.31,
+        "staked": 1,
+        "bias": 0.1381
       }
     }
   },
@@ -289,10 +305,10 @@
       "conf": 82,
       "stake": 1,
       "createdAt": 1798032803479,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0,
+      "status": "GREEN",
+      "score": "82 - 73",
+      "settledAt": 1798071777237,
+      "pnl": 0.31,
       "agentId": "valor"
     },
     {
@@ -650,8 +666,8 @@
           "pModel": 0.7534,
           "ev": -0.0131,
           "conf": 82,
-          "status": "PENDING",
-          "score": null
+          "status": "GREEN",
+          "score": "82 - 73"
         },
         {
           "key": "869555c0d043b4f1e82dd6bba2a02ee4:h2h:away:",
