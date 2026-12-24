@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798084321163,
+  "updatedAt": 1798102365755,
   "agents": [
     {
       "id": "conservador",
@@ -8,15 +8,15 @@
       "color": "#38bdf8",
       "role": "Alta probabilidade e baixa variância em todos os desportos verificáveis.",
       "bankStart": 100,
-      "bankCurrent": 101.01,
+      "bankCurrent": 101.59,
       "stats": {
-        "greens": 2,
+        "greens": 3,
         "reds": 0,
         "voids": 0,
-        "pending": 1,
-        "staked": 3,
-        "pnl": 1.01,
-        "roi": 0.3367,
+        "pending": 0,
+        "staked": 4.5,
+        "pnl": 1.59,
+        "roi": 0.3533,
         "winRate": 1
       },
       "strategy": {
@@ -43,24 +43,24 @@
         },
         {
           "date": "2026-12-24",
-          "bank": 101.01,
-          "greens": 2,
+          "bank": 101.59,
+          "greens": 3,
           "reds": 0
         }
       ],
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798084321163,
-          "settled": 2,
-          "greens": 2,
+          "at": 1798102365755,
+          "settled": 3,
+          "greens": 3,
           "reds": 0,
           "voids": 0,
-          "pnl": 1.01,
-          "bank": 101.01,
+          "pnl": 1.59,
+          "bank": 101.59,
           "lessons": [
-            "2 resolvidas agora: 2G / 0R (+1.01€).",
-            "2/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
+            "1 resolvidas agora: 1G / 0R (+0.58€).",
+            "3/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [
             "Estratégia mantida."
@@ -135,15 +135,15 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798084321163,
-          "settled": 4,
-          "greens": 3,
+          "at": 1798102365755,
+          "settled": 5,
+          "greens": 4,
           "reds": 1,
           "voids": 0,
-          "pnl": 1.77,
+          "pnl": 2.19,
           "bank": 101.77,
           "lessons": [
-            "3 resolvidas agora: 2G / 1R (+1.46€).",
+            "1 resolvidas agora: 1G / 0R (+0.42€).",
             "2/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [
@@ -217,7 +217,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798084321163,
+          "at": 1798102365755,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -299,7 +299,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798084321163,
+          "at": 1798102365755,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -383,7 +383,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798084321163,
+          "at": 1798102365755,
           "settled": 2,
           "greens": 1,
           "reds": 1,
@@ -391,7 +391,7 @@
           "pnl": -0.79,
           "bank": 100,
           "lessons": [
-            "2 resolvidas agora: 1G / 1R (-0.79€).",
+            "Sem apostas liquidadas desde a última verificação.",
             "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [

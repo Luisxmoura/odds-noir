@@ -48,15 +48,15 @@
   "journal": [
     {
       "date": "2026-12-24",
-      "at": 1798084321163,
-      "settled": 4,
-      "greens": 3,
+      "at": 1798102365755,
+      "settled": 5,
+      "greens": 4,
       "reds": 1,
       "voids": 0,
-      "pnl": 1.77,
+      "pnl": 2.19,
       "bank": 101.77,
       "lessons": [
-        "3 resolvidas agora: 2G / 1R (+1.46€).",
+        "1 resolvidas agora: 1G / 0R (+0.42€).",
         "2/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
       ],
       "changes": [
