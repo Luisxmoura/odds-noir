@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798128222664,
+  "updatedAt": 1798132631984,
   "agents": [
     {
       "id": "conservador",
@@ -117,7 +117,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798128222664,
+          "at": 1798132631984,
           "settled": 3,
           "greens": 3,
           "reds": 0,
@@ -190,7 +190,7 @@
         "minEdge": 0.012,
         "minOdd": 1.45,
         "maxOdd": 3.6,
-        "stakePct": 0.0787,
+        "stakePct": 0.0834,
         "picksPerDay": 4,
         "sports": [
           "B",
@@ -313,7 +313,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798128222664,
+          "at": 1798132631984,
           "settled": 6,
           "greens": 4,
           "reds": 2,
@@ -331,6 +331,7 @@
             "Brier IA 0.223 vs Mercado 0.223 (2 próprias + 35 observadas)."
           ],
           "changes": [
+            "Stake base 7.9% → 8.3%",
             "Stake base 7.4% → 7.9%",
             "Basquetebol · Vencedor · odds 1.50–2.15: peso 1.00 → 0.95 ↓ (RED)",
             "🧠 Gradiente IA: +1 aposta(s) própria(s) e +2 observada(s) (shadow)",
@@ -445,7 +446,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798128222664,
+          "at": 1798132631984,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -681,7 +682,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798128222664,
+          "at": 1798132631984,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -923,7 +924,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798128222664,
+          "at": 1798132631984,
           "settled": 3,
           "greens": 1,
           "reds": 2,
