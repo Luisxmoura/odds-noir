@@ -28,7 +28,7 @@ export const AGENT_PROFILES = [
       minEdge: -0.01,
       minOdd: 1.22,
       maxOdd: 1.75,
-      stakePct: 0.015,
+      stakePct: 0.08,
       picksPerDay: 3,
       sports: ['B', 'F', 'T'],
       mode: 'singles',
@@ -46,7 +46,7 @@ export const AGENT_PROFILES = [
       minEdge: 0.012,
       minOdd: 1.45,
       maxOdd: 3.6,
-      stakePct: 0.012,
+      stakePct: 0.07,
       picksPerDay: 4,
       sports: ['B', 'F', 'T'],
       mode: 'singles',
@@ -64,7 +64,7 @@ export const AGENT_PROFILES = [
       minEdge: 0.005,
       minOdd: 1.4,
       maxOdd: 3.2,
-      stakePct: 0.012,
+      stakePct: 0.07,
       picksPerDay: 3,
       sports: ['F'],
       mode: 'singles',
@@ -82,7 +82,7 @@ export const AGENT_PROFILES = [
       minEdge: 0.003,
       minOdd: 1.35,
       maxOdd: 2.85,
-      stakePct: 0.012,
+      stakePct: 0.07,
       picksPerDay: 3,
       sports: ['B'],
       mode: 'singles',
@@ -100,7 +100,7 @@ export const AGENT_PROFILES = [
       minEdge: -0.005,
       minOdd: 1.22,
       maxOdd: 2.15,
-      stakePct: 0.01,
+      stakePct: 0.055,
       picksPerDay: 2,
       sports: ['B', 'F', 'T'],
       mode: 'combos',
@@ -133,6 +133,12 @@ function createAgentEntry(profile) {
       sports: [...profile.baseStrategy.sports],
       weights: {},
     },
+    learning: {
+      highFund: { n: 0, w: 0, pnl: 0 },
+      lowFund: { n: 0, w: 0, pnl: 0 },
+      totalUpdates: 0,
+      lastLearnedAt: null,
+    },
     bankHistory: [],
     journal: [],
   };
@@ -154,6 +160,10 @@ export function loadAgents(path) {
     const agents = AGENT_PROFILES.map((profile) => {
       const prev = byId.get(profile.id);
       if (!prev) return createAgentEntry(profile);
+      const prevStake = Number(prev.strategy?.stakePct);
+      // Migrar automaticamente a escala antiga (1%–2%) para gestão 5€–10€ sem perder bancas nem histórico
+      const migratedStake = Number.isFinite(prevStake) && prevStake >= 0.035 ? prevStake : profile.baseStrategy.stakePct;
+      const baseLearning = createAgentEntry(profile).learning;
       return {
         ...createAgentEntry(profile),
         ...prev,
@@ -165,9 +175,16 @@ export function loadAgents(path) {
         strategy: {
           ...profile.baseStrategy,
           ...(prev.strategy || {}),
+          stakePct: migratedStake,
           sports: [...profile.baseStrategy.sports],
           mode: profile.baseStrategy.mode,
           weights: { ...(prev.strategy?.weights || {}) },
+        },
+        learning: {
+          ...baseLearning,
+          ...(prev.learning || {}),
+          highFund: { ...baseLearning.highFund, ...(prev.learning?.highFund || {}) },
+          lowFund: { ...baseLearning.lowFund, ...(prev.learning?.lowFund || {}) },
         },
         stats: { ...createAgentEntry(profile).stats, ...(prev.stats || {}) },
         bankHistory: Array.isArray(prev.bankHistory) ? prev.bankHistory : [],
@@ -443,6 +460,40 @@ export function computeContextAdjustment(candidate, ctx) {
 }
 
 /**
+ * Gestão dinâmica de banca (5€–10€ em simples / 4€–8€ em combinadas para banca de 100€):
+ * aumenta a stake quando há forte valor (+EV), fundamento alto e peso positivo no segmento,
+ * e protege a banca automaticamente em drawdown.
+ */
+export function computeDynamicStake(agent, candidate, bank = 100, isCombo = false) {
+  const b = Math.max(20, Number(bank) || 100);
+  const basePct = Number(agent?.strategy?.stakePct) || (isCombo ? 0.055 : 0.07);
+  const ev = Number(candidate?.ev) || 0;
+  const edgeMult = ev >= 0.05 ? 1.25 : ev >= 0.025 ? 1.12 : ev >= 0 ? 1.0 : 0.85;
+  const fs = Number(candidate?.fundScore ?? 55);
+  const fundMult = fs >= 68 ? 1.2 : fs >= 58 ? 1.08 : fs < 48 ? 0.82 : 1.0;
+  const w = clamp(Number(candidate?._w ?? 1), 0.55, 1.35);
+  const peak = Math.max(
+    Number(agent?.bankStart) || 100,
+    b,
+    ...(agent?.bankHistory || []).map((h) => Number(h.bank) || 0)
+  );
+  const dd = peak > 0 ? (peak - b) / peak : 0;
+  const ddMult = dd > 0.2 ? 0.65 : dd > 0.12 ? 0.8 : 1.0;
+
+  const minPct = isCombo ? 0.04 : 0.05;
+  const maxPct = isCombo ? 0.08 : 0.10;
+  const effPct = clamp(basePct * edgeMult * fundMult * Math.sqrt(w) * ddMult, minPct, maxPct);
+
+  const minEur = Math.min(b * 0.10, b >= 50 ? (isCombo ? 4 : 5) : 2);
+  const maxEur = Math.min(b * 0.12, Math.max(isCombo ? 8 : 10, b * maxPct));
+  const rawEur = Math.round(b * effPct * 2) / 2;
+  const stake = +clamp(rawEur, minEur, Math.max(minEur, maxEur)).toFixed(2);
+  const tier = effPct >= (isCombo ? 0.068 : 0.085) ? 'alta' : effPct >= (isCombo ? 0.052 : 0.065) ? 'media' : 'moderada';
+  const stakeReason = `Convicção ${tier} (${(effPct * 100).toFixed(1)}% banca · Fund. ${fs})`;
+  return { stake, stakePctEff: +effPct.toFixed(4), tier, stakeReason };
+}
+
+/**
  * Seleciona apostas (simples ou combinadas) para um único agente,
  * avaliando os 6 pilares fundamentais (não apenas as odds!).
  */
@@ -529,14 +580,19 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
     const tickets = [];
     if (uniqueLegs.length >= 2 && s.picksPerDay >= 1) {
       const legs = uniqueLegs.slice(0, 2);
-      const stake = +Math.max(0.5, Math.round(bank * s.stakePct * 2) / 2).toFixed(2);
+      const comboEv = legs.reduce((a, l) => a * l.pModel, 1) * legs.reduce((a, l) => a * l.odd, 1) - 1;
+      const comboFund = Math.round(legs.reduce((a, l) => a + (l.fundScore ?? 55), 0) / legs.length);
+      const stk = computeDynamicStake(agent, { ev: comboEv, fundScore: comboFund, _w: (legs[0]._w + legs[1]._w) / 2 }, bank, true);
       tickets.push({
         id: `tk_${agent.id}_${now}_1`,
         agentId: agent.id,
         title: `Dupla ${agent.name}`,
         odd: +legs.reduce((a, l) => a * l.odd, 1).toFixed(2),
         pModel: +legs.reduce((a, l) => a * l.pModel, 1).toFixed(4),
-        stake,
+        stake: stk.stake,
+        stakeTier: stk.tier,
+        stakeReason: stk.stakeReason,
+        fundScore: comboFund,
         createdAt: now,
         status: 'PENDING',
         settledAt: null,
@@ -546,14 +602,19 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
     }
     if (uniqueLegs.length >= 5 && s.picksPerDay >= 2) {
       const legs = [uniqueLegs[2], uniqueLegs[3], uniqueLegs[4]];
-      const stake = +Math.max(0.5, Math.round(bank * s.stakePct * 0.7 * 2) / 2).toFixed(2);
+      const comboEv = legs.reduce((a, l) => a * l.pModel, 1) * legs.reduce((a, l) => a * l.odd, 1) - 1;
+      const comboFund = Math.round(legs.reduce((a, l) => a + (l.fundScore ?? 55), 0) / legs.length);
+      const stk = computeDynamicStake(agent, { ev: comboEv, fundScore: comboFund, _w: legs.reduce((a, l) => a + l._w, 0) / legs.length }, bank * 0.85, true);
       tickets.push({
         id: `tk_${agent.id}_${now}_2`,
         agentId: agent.id,
         title: `Tripla ${agent.name}`,
         odd: +legs.reduce((a, l) => a * l.odd, 1).toFixed(2),
         pModel: +legs.reduce((a, l) => a * l.pModel, 1).toFixed(4),
-        stake,
+        stake: stk.stake,
+        stakeTier: stk.tier,
+        stakeReason: stk.stakeReason,
+        fundScore: comboFund,
         createdAt: now,
         status: 'PENDING',
         settledAt: null,
@@ -570,12 +631,14 @@ export function selectAgentPicks(agent, candidates, existingPendingEvents = new 
     if (picks.length >= s.picksPerDay) break;
     if (usedEvents.has(c.eventId)) continue;
     usedEvents.add(c.eventId);
-    const stake = +Math.max(0.5, Math.round(bank * s.stakePct * clamp(c._w, 0.5, 1.5) * 2) / 2).toFixed(2);
+    const stk = computeDynamicStake(agent, c, bank, false);
     picks.push({
       id: `sim_${agent.id}_${now}_${Math.random().toString(36).slice(2, 6)}`,
       agentId: agent.id,
       ...strip(c),
-      stake,
+      stake: stk.stake,
+      stakeTier: stk.tier,
+      stakeReason: stk.stakeReason,
       createdAt: now,
       status: 'PENDING',
       score: null,
@@ -613,13 +676,30 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
     agent.bankCurrent = +(Number(agent.bankStart || 100) + pnl).toFixed(2);
     agent.stats = { greens, reds, voids, pending, staked, pnl, roi, winRate };
 
-    // Aprendizagem dos últimos 30 dias
+    // Aprendizagem diária ativa (online + últimos 30 dias)
     const s = agent.strategy;
+    const isCombo = s.mode === 'combos';
     const recent = done.filter((x) => (x.settledAt || 0) > now - 30 * 864e5);
     const lessons = [];
     const changes = [];
 
-    // 1) Pesos por segmento (só para apostas simples)
+    const mySettledNow = settledNow.filter(
+      (x) => !x.legacy && (x.agentId || (x.legs ? 'combinadas' : 'valor')) === agent.id
+    );
+
+    // 1) Aprendizagem imediata a cada aposta fechada (não espera por 15 jogos!)
+    for (const p of mySettledNow) {
+      if (p.legs || (p.status !== 'GREEN' && p.status !== 'RED')) continue;
+      const k = segKey(p);
+      const old = Number(s.weights[k] ?? 1);
+      const nw = +clamp(old + (p.status === 'GREEN' ? 0.04 : -0.05), 0.40, 1.55).toFixed(3);
+      if (Math.abs(nw - old) > 0.001) {
+        s.weights[k] = nw;
+        changes.push(`${segLabel(k)}: peso ${old.toFixed(2)} → ${nw.toFixed(2)} ${nw > old ? '↑' : '↓'} (${p.status})`);
+      }
+    }
+
+    // 2) Reforço por ROI do segmento nos últimos 30 dias (a partir de 4 apostas)
     const seg = {};
     for (const p of recent) {
       if (p.legs) continue;
@@ -631,64 +711,80 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
       g.st += Number(p.stake) || 1;
     }
     for (const [k, g] of Object.entries(seg)) {
-      if (g.n < 15) continue;
+      if (g.n < 4) continue;
       const segRoi = g.st > 0 ? g.pnl / g.st : 0;
-      const old = s.weights[k] ?? 1;
+      const old = Number(s.weights[k] ?? 1);
       let nw = old;
-      if (segRoi < -0.12) nw = clamp(old * 0.82, 0.3, 1.5);
-      else if (segRoi > 0.05) nw = clamp(old * 1.1, 0.3, 1.5);
+      if (segRoi < -0.10) nw = clamp(old * 0.90, 0.40, 1.55);
+      else if (segRoi > 0.08) nw = clamp(old * 1.06, 0.40, 1.55);
       if (Math.abs(nw - old) > 0.005) {
         s.weights[k] = +nw.toFixed(3);
-        changes.push(`${segLabel(k)}: peso ${old.toFixed(2)} → ${nw.toFixed(2)} (ROI ${pct(segRoi)} em ${g.n})`);
+        changes.push(`${segLabel(k)}: ajuste ROI (${pct(segRoi)} em ${g.n}j) → peso ${nw.toFixed(2)}`);
       }
     }
 
-    // 2) Calibração global do agente
-    if (recent.length >= 10) {
+    // 3) Calibração global do agente (a partir de 4 apostas)
+    if (recent.length >= 4) {
       const exp = recent.reduce((a, p) => a + (Number(p.pModel) || 0.5), 0);
       const act = recent.filter((p) => p.status === 'GREEN').length;
       const gap = (act - exp) / recent.length;
-      if (gap < -0.05) {
+      if (gap < -0.07) {
         const oe = s.minEdge;
         const op = s.minProb;
-        s.minEdge = +clamp(s.minEdge + 0.005, -0.02, 0.06).toFixed(3);
+        s.minEdge = +clamp(s.minEdge + 0.003, -0.02, 0.06).toFixed(3);
         s.minProb = +clamp(s.minProb + 0.01, 0.3, 0.72).toFixed(2);
-        lessons.push(`Modelo otimista (${act}G vs ${exp.toFixed(1)} esperados em ${recent.length}): filtro reforçado.`);
+        lessons.push(`Calibração: ${act}G vs ${exp.toFixed(1)} esperados em ${recent.length} apostas — filtro reforçado.`);
         changes.push(`EV mín. ${pct(oe)} → ${pct(s.minEdge)} · Prob. mín. ${pct(op)} → ${pct(s.minProb)}`);
-      } else if (gap > 0.05) {
+      } else if (gap > 0.07) {
         const oe = s.minEdge;
-        s.minEdge = +clamp(s.minEdge - 0.004, -0.02, 0.06).toFixed(3);
-        lessons.push(`Acima do esperado (${act}G vs ${exp.toFixed(1)} em ${recent.length}): pode ser ligeiramente menos restritivo.`);
+        s.minEdge = +clamp(s.minEdge - 0.003, -0.02, 0.06).toFixed(3);
+        lessons.push(`Calibração: ${act}G vs ${exp.toFixed(1)} esperados em ${recent.length} apostas — desempenho acima do modelo.`);
         changes.push(`EV mín. ${pct(oe)} → ${pct(s.minEdge)}`);
       } else {
-        lessons.push(`Calibração equilibrada (${act}G vs ${exp.toFixed(1)} esperados em ${recent.length}).`);
+        lessons.push(`Calibração: ${act}G vs ${exp.toFixed(1)} esperados em ${recent.length} apostas (equilibrado).`);
       }
     } else {
-      lessons.push(`${recent.length}/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração.`);
+      lessons.push(`${recent.length}/4 apostas resolvidas nos últimos 30 dias para recalibração global.`);
     }
 
-    // 3) Proteção de banca em drawdown (>12%)
+    // 4) Gestão dinâmica 5%–10%: protege em drawdown (>12%) e acelera em lucro consistente
     const peak = Math.max(
       agent.bankStart,
       agent.bankCurrent,
       ...agent.bankHistory.map((h) => Number(h.bank) || 0)
     );
     const dd = peak > 0 ? (peak - agent.bankCurrent) / peak : 0;
+    const minSp = isCombo ? 0.035 : 0.045;
+    const maxSp = isCombo ? 0.08 : 0.10;
     const oldStake = s.stakePct;
     if (dd > 0.12) {
-      s.stakePct = +clamp(s.stakePct * 0.8, 0.005, 0.025).toFixed(4);
+      s.stakePct = +clamp(s.stakePct * 0.85, minSp, maxSp).toFixed(4);
       lessons.push(`Drawdown de ${(dd * 100).toFixed(1)}%: stake reduzida para proteger banca.`);
-    } else if (agent.bankCurrent >= peak && recent.length >= 10) {
-      s.stakePct = +clamp(s.stakePct * 1.05, 0.005, 0.025).toFixed(4);
+    } else if (agent.bankCurrent >= peak * 0.99 && roi > 0.04 && recent.length >= 3) {
+      s.stakePct = +clamp(s.stakePct * 1.06, minSp, maxSp).toFixed(4);
+      if (s.stakePct > oldStake) lessons.push(`Banca em lucro (+${(roi * 100).toFixed(1)}% ROI): stake aumentada para maximizar retorno.`);
     }
     if (Math.abs(s.stakePct - oldStake) > 1e-6) {
-      changes.push(`Stake ${(oldStake * 100).toFixed(2)}% → ${(s.stakePct * 100).toFixed(2)}%`);
+      changes.push(`Stake base ${(oldStake * 100).toFixed(1)}% → ${(s.stakePct * 100).toFixed(1)}%`);
     }
 
-    // 4) Resumo das apostas resolvidas nesta execução
-    const mySettledNow = settledNow.filter(
-      (x) => (x.agentId || (x.legs ? 'combinadas' : 'valor')) === agent.id
-    );
+    // 5) Memória de aprendizagem por Fundamento (alto vs baixo)
+    const highFund = { n: 0, w: 0, pnl: 0 };
+    const lowFund = { n: 0, w: 0, pnl: 0 };
+    for (const x of done) {
+      const bucket = Number(x.fundScore ?? 55) >= 60 ? highFund : lowFund;
+      bucket.n++;
+      if (x.status === 'GREEN') bucket.w++;
+      bucket.pnl = +(bucket.pnl + (Number(x.pnl) || 0)).toFixed(2);
+    }
+    agent.learning = {
+      highFund,
+      lowFund,
+      totalUpdates: (agent.learning?.totalUpdates || 0) + (mySettledNow.length ? 1 : 0),
+      lastLearnedAt: mySettledNow.length ? now : (agent.learning?.lastLearnedAt || null),
+    };
+
+    // 6) Resumo das apostas resolvidas nesta execução (sem apagar o histórico real do mesmo dia!)
     const ng = mySettledNow.filter((x) => x.status === 'GREEN').length;
     const nr = mySettledNow.filter((x) => x.status === 'RED').length;
     const nv = mySettledNow.filter((x) => x.status === 'VOID').length;
@@ -719,6 +815,12 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
       entry.reds += prev.reds;
       entry.voids += prev.voids;
       entry.pnl = +(entry.pnl + prev.pnl).toFixed(2);
+      const isQuietLesson = (l) => /Sem apostas liquidadas/i.test(l);
+      const isQuietChange = (c) => /^Estratégia mantida\.$/i.test(c);
+      const mergedLessons = [...new Set([...lessons.filter((l) => !isQuietLesson(l)), ...(prev.lessons || []).filter((l) => !isQuietLesson(l))])];
+      const mergedChanges = [...new Set([...changes.filter((c) => !isQuietChange(c)), ...(prev.changes || []).filter((c) => !isQuietChange(c))])];
+      entry.lessons = mergedLessons.length ? mergedLessons.slice(0, 8) : ['Sem apostas liquidadas hoje ainda.'];
+      entry.changes = mergedChanges.length ? mergedChanges.slice(0, 8) : ['Estratégia mantida.'];
       agent.journal[0] = entry;
     } else {
       agent.journal.unshift(entry);

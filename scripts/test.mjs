@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeOutcome as g, namesMatch as n } from './fetch_odds.mjs';
-import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment } from './agents.mjs';
+import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory } from './fetch_odds.mjs';
+import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake } from './agents.mjs';
 
 test('liquidação', () => {
   assert.equal(g({ market: 'h2h', side: 'home' }, 2, 1), 'GREEN');
@@ -134,4 +134,44 @@ test('multi-agente: 6 pilares (remates à baliza, 3P%, defesa, casa/fora e impac
     { ev1: starCtx }
   );
   assert.equal(blocked.picks.length, 0);
+});
+
+test('multi-agente: gestão dinâmica 5€–10€ e aprendizagem diária imediata', () => {
+  const st = createEmptyAgentsState();
+  const val = st.agents.find((a) => a.id === 'valor');
+  const low = computeDynamicStake(val, { ev: 0.005, fundScore: 48, _w: 1 }, 100, false);
+  const high = computeDynamicStake(val, { ev: 0.06, fundScore: 72, _w: 1.15 }, 100, false);
+  assert.ok(low.stake >= 5 && low.stake <= 10, `expected 5..10 got ${low.stake}`);
+  assert.ok(high.stake >= low.stake && high.stake <= 10, `expected high >= low <= 10 got ${high.stake}`);
+
+  // Aprendizagem imediata após 1 aposta + preservação do diário no mesmo dia em execução calma
+  const now = Date.now();
+  const p1 = { id: 'p1', agentId: 'valor', sport: 'B', market: 'h2h', odd: 2.0, pModel: 0.55, fundScore: 66, stake: 7, pnl: 7, status: 'GREEN', settledAt: now };
+  reviewAllAgents(st, { picks: [p1], tickets: [] }, [p1], now);
+  assert.ok(val.strategy.weights['B|h2h|mid'] > 1, 'peso deve subir logo após GREEN');
+  assert.equal(val.learning.highFund.n, 1);
+  assert.equal(val.learning.totalUpdates, 1);
+  // Segunda execução calma no mesmo dia não pode apagar a lição real!
+  reviewAllAgents(st, { picks: [p1], tickets: [] }, [], now + 60000);
+  assert.ok(val.journal[0].lessons.some((l) => /1 resolvidas agora/.test(l)));
+});
+
+test('histórico 7 dias das 5 combinadas: retenção e limites', () => {
+  const now = Date.now();
+  const old = { date: '2026-12-01', createdAt: now - 10 * 864e5, combos: [] };
+  const recent = { date: '2026-12-23', createdAt: now - 2 * 864e5, combos: [] };
+  const hist = pruneCombosHistory({ updatedAt: 0, days: [old, recent] }, now);
+  assert.equal(hist.days.length, 1);
+  assert.equal(hist.days[0].date, '2026-12-23');
+
+  const future = new Date(now + 24 * 36e5).toISOString();
+  const cands = [
+    { key: '1', eventId: 'e1', sport: 'F', sportKey: 'soccer_epl', league: 'EPL', home: 'A', away: 'B', commenceTime: future, threeWay: true, market: 'h2h', side: 'home', odd: 1.45, pModel: 0.71, ev: 0.03, conf: 80, refSource: 'Pinnacle', label: 'A' },
+    { key: '2', eventId: 'e2', sport: 'B', sportKey: 'basketball_nba', league: 'NBA', home: 'C', away: 'D', commenceTime: future, threeWay: false, market: 'h2h', side: 'home', odd: 1.65, pModel: 0.63, ev: 0.04, conf: 80, refSource: 'Pinnacle', label: 'C' },
+    { key: '3', eventId: 'e3', sport: 'B', sportKey: 'basketball_nba', league: 'NBA', home: 'E', away: 'F', commenceTime: future, threeWay: false, market: 'h2h', side: 'home', odd: 1.80, pModel: 0.58, ev: 0.044, conf: 78, refSource: 'Pinnacle', label: 'E' },
+    { key: '4', eventId: 'e4', sport: 'T', sportKey: 'tennis_atp', league: 'ATP', home: 'G', away: 'H', commenceTime: future, threeWay: false, market: 'h2h', side: 'home', odd: 1.55, pModel: 0.66, ev: 0.023, conf: 75, refSource: 'Pinnacle', label: 'G' },
+  ];
+  const combos = buildDailyFiveCombos(cands, now);
+  assert.ok(combos.length >= 3);
+  assert.ok(combos.every((c) => c.odd <= 25 && c.pModel >= 0.04));
 });

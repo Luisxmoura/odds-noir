@@ -21,7 +21,7 @@
     "minEdge": 0.012,
     "minOdd": 1.45,
     "maxOdd": 3.6,
-    "stakePct": 0.012,
+    "stakePct": 0.07,
     "picksPerDay": 4,
     "sports": [
       "B",
@@ -30,6 +30,20 @@
     ],
     "mode": "singles",
     "weights": {}
+  },
+  "learning": {
+    "highFund": {
+      "n": 0,
+      "w": 0,
+      "pnl": 0
+    },
+    "lowFund": {
+      "n": 2,
+      "w": 2,
+      "pnl": 1.77
+    },
+    "totalUpdates": 0,
+    "lastLearnedAt": null
   },
   "bankHistory": [
     {
@@ -48,7 +62,7 @@
   "journal": [
     {
       "date": "2026-12-24",
-      "at": 1798102365755,
+      "at": 1798116547997,
       "settled": 5,
       "greens": 4,
       "reds": 1,
@@ -56,6 +70,7 @@
       "pnl": 2.19,
       "bank": 101.77,
       "lessons": [
+        "2/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
         "1 resolvidas agora: 1G / 0R (+0.42€).",
         "2/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
       ],

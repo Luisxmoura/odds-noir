@@ -657,6 +657,8 @@ const emptyModel = () => ({version:1,settledCount:0,greens:0,reds:0,voids:0,brie
 let serverSim = {bankStart:100,bankCurrent:100,model:emptyModel(),picks:[],tickets:[]};
 let agentsState = {agents:[]};
 let matchContext = {};
+let combosHistory = { updatedAt: 0, days: [] };
+let comboView = 'today';
 let activeAgentId = 'ALL';
 let simFlt = 'ALL';
 let slipStake = 5;
@@ -667,11 +669,11 @@ let ALL_LEGS_BY_ID = {};
 const findLeg = id => ALL_LEGS_BY_ID[id] || LEGS.find(l => l.id === id);
 
 const DEFAULT_AGENT_UI = [
-  {id:'conservador',name:'O Conservador',icon:'🛡️',color:'#38bdf8',role:'Alta probabilidade e baixa variância.',strategy:{minProb:.6,minEdge:-.01,minOdd:1.22,maxOdd:1.75,stakePct:.015,sports:['B','F','T'],mode:'singles',weights:{}}},
-  {id:'valor',name:'Caçador de Valor',icon:'💎',color:'#10b981',role:'Apenas valor matemático (+EV).',strategy:{minProb:.34,minEdge:.012,minOdd:1.45,maxOdd:3.6,stakePct:.012,sports:['B','F','T'],mode:'singles',weights:{}}},
-  {id:'futebol',name:'Especialista Futebol',icon:'⚽',color:'#22c55e',role:'Foco em ligas europeias de futebol.',strategy:{minProb:.38,minEdge:.005,minOdd:1.4,maxOdd:3.2,stakePct:.012,sports:['F'],mode:'singles',weights:{}}},
-  {id:'basket',name:'Especialista Basket',icon:'🏀',color:'#f97316',role:'Foco em NBA e EuroLeague.',strategy:{minProb:.44,minEdge:.003,minOdd:1.35,maxOdd:2.85,stakePct:.012,sports:['B'],mode:'singles',weights:{}}},
-  {id:'combinadas',name:'Estrategista Combinadas',icon:'🎯',color:'#a855f7',role:'Duplas/triplas sem correlação.',strategy:{minProb:.52,minEdge:-.005,minOdd:1.22,maxOdd:2.15,stakePct:.01,sports:['B','F','T'],mode:'combos',weights:{}}},
+  {id:'conservador',name:'O Conservador',icon:'🛡️',color:'#38bdf8',role:'Alta probabilidade e baixa variância.',strategy:{minProb:.6,minEdge:-.01,minOdd:1.22,maxOdd:1.75,stakePct:.08,sports:['B','F','T'],mode:'singles',weights:{}}},
+  {id:'valor',name:'Caçador de Valor',icon:'💎',color:'#10b981',role:'Apenas valor matemático (+EV).',strategy:{minProb:.34,minEdge:.012,minOdd:1.45,maxOdd:3.6,stakePct:.07,sports:['B','F','T'],mode:'singles',weights:{}}},
+  {id:'futebol',name:'Especialista Futebol',icon:'⚽',color:'#22c55e',role:'Foco em ligas europeias de futebol.',strategy:{minProb:.38,minEdge:.005,minOdd:1.4,maxOdd:3.2,stakePct:.07,sports:['F'],mode:'singles',weights:{}}},
+  {id:'basket',name:'Especialista Basket',icon:'🏀',color:'#f97316',role:'Foco em NBA e EuroLeague.',strategy:{minProb:.44,minEdge:.003,minOdd:1.35,maxOdd:2.85,stakePct:.07,sports:['B'],mode:'singles',weights:{}}},
+  {id:'combinadas',name:'Estrategista Combinadas',icon:'🎯',color:'#a855f7',role:'Duplas/triplas sem correlação.',strategy:{minProb:.52,minEdge:-.005,minOdd:1.22,maxOdd:2.15,stakePct:.055,sports:['B','F','T'],mode:'combos',weights:{}}},
 ];
 const getAgents = () => (Array.isArray(agentsState?.agents) && agentsState.agents.length) ? agentsState.agents : DEFAULT_AGENT_UI.map(a => ({...a,bankStart:100,bankCurrent:100,stats:{greens:0,reds:0,voids:0,pending:0,staked:0,pnl:0,roi:0,winRate:0},bankHistory:[],journal:[]}));
 
@@ -926,7 +928,25 @@ function pickDailyBetForAgent(ag, existingItems = []) {
   if (!pool.length) return null;
   pool.sort((a, b) => scoreLeg(b) - scoreLeg(a));
 
-  const stake = Math.max(0.5, +((ag.bankCurrent || 100) * (s.stakePct || 0.012)).toFixed(2));
+function computeDynamicStakeClient(ag, evVal, fundScore, w = 1, isCombo = false) {
+  const b = Math.max(20, +(ag?.bankCurrent || 100));
+  const rawBase = +(ag?.strategy?.stakePct || (isCombo ? 0.055 : 0.07));
+  const basePct = rawBase >= 0.035 ? rawBase : (isCombo ? 0.055 : 0.07);
+  const edgeMult = evVal >= 0.05 ? 1.25 : evVal >= 0.025 ? 1.12 : evVal >= 0 ? 1.0 : 0.85;
+  const fs = +(fundScore ?? 55);
+  const fundMult = fs >= 68 ? 1.2 : fs >= 58 ? 1.08 : fs < 48 ? 0.82 : 1.0;
+  const peak = Math.max(+(ag?.bankStart || 100), b, ...((ag?.bankHistory || []).map(h => +h.bank || 0)));
+  const dd = peak > 0 ? (peak - b) / peak : 0;
+  const ddMult = dd > 0.2 ? 0.65 : dd > 0.12 ? 0.8 : 1.0;
+  const minPct = isCombo ? 0.04 : 0.05, maxPct = isCombo ? 0.08 : 0.10;
+  const effPct = clamp(basePct * edgeMult * fundMult * Math.sqrt(clamp(w, 0.55, 1.35)) * ddMult, minPct, maxPct);
+  const minEur = Math.min(b * 0.10, b >= 50 ? (isCombo ? 4 : 5) : 2);
+  const maxEur = Math.min(b * 0.12, Math.max(isCombo ? 8 : 10, b * maxPct));
+  const stake = +clamp(Math.round(b * effPct * 2) / 2, minEur, Math.max(minEur, maxEur)).toFixed(2);
+  const tier = effPct >= (isCombo ? 0.068 : 0.085) ? 'alta' : effPct >= (isCombo ? 0.052 : 0.065) ? 'media' : 'moderada';
+  return { stake, tier, stakeReason: `Convicção ${tier} (${(effPct * 100).toFixed(1)}% banca · Fund. ${fs})` };
+}
+
   const now = Date.now();
   const rnd = Math.random().toString(36).slice(2, 6);
 
@@ -939,13 +959,19 @@ function pickDailyBetForAgent(ag, existingItems = []) {
       if (chosen.length === 2) break;
     }
     if (chosen.length >= 2) {
+      const ce = P(chosen) * O(chosen) - 1;
+      const cf = Math.round(chosen.reduce((a, l) => a + evalLegContext(l).fundScore, 0) / chosen.length);
+      const stk = computeDynamicStakeClient(ag, ce, cf, 1, true);
       return {
         id: `lsim_${ag.id}_${now}_${rnd}`,
         agentId: ag.id,
         title: `Dupla Diária · ${EV[chosen[0].e][1].split(' ')[0]} & ${EV[chosen[1].e][1].split(' ')[0]}`,
         odd: +O(chosen).toFixed(2),
         pModel: +P(chosen).toFixed(4),
-        stake,
+        stake: stk.stake,
+        stakeTier: stk.tier,
+        stakeReason: stk.stakeReason,
+        fundScore: cf,
         createdAt: now,
         status: 'PENDING',
         settledAt: null,
@@ -974,6 +1000,8 @@ function pickDailyBetForAgent(ag, existingItems = []) {
 
   const l = pool[0];
   const lc = evalLegContext(l);
+  const wSeg = s.weights?.[agSegKey({ sport: EV[l.e][0], market: l.g, odd: l.o })] ?? 1;
+  const stk = computeDynamicStakeClient(ag, lc.evAdj, lc.fundScore, wSeg, false);
   return {
     id: `lsim_${ag.id}_${now}_${rnd}`,
     agentId: ag.id,
@@ -999,7 +1027,9 @@ function pickDailyBetForAgent(ag, existingItems = []) {
     scouting: lc.scouting,
     formNote: lc.formNote,
     conf: l.conf,
-    stake,
+    stake: stk.stake,
+    stakeTier: stk.tier,
+    stakeReason: stk.stakeReason,
     createdAt: now,
     status: 'PENDING',
     score: null,
@@ -1094,13 +1124,16 @@ function learnAgentFromSettlement(ag, settledItems, allItems) {
 
   const peak = Math.max(ag.bankStart || 100, ...ag.bankHistory.map(h => +h.bank || 100));
   const dd = peak > 0 ? (peak - ag.bankCurrent) / peak : 0;
-  const oldStake = +(s.stakePct || 0.012);
-  if (dd >= 0.05) {
-    s.stakePct = +Math.max(0.005, oldStake * 0.85).toFixed(4);
-    if (s.stakePct < oldStake) changes.push(`Proteção de drawdown (${(dd * 100).toFixed(1)}%): stake reduzida ${(oldStake * 100).toFixed(2)}% → ${(s.stakePct * 100).toFixed(2)}%.`);
-  } else if (ag.stats.roi > 0.05 && ag.bankCurrent >= peak * 0.99 && oldStake < 0.022) {
-    s.stakePct = +Math.min(0.025, oldStake * 1.08).toFixed(4);
-    if (s.stakePct > oldStake) changes.push(`Renda positiva (+${(ag.stats.roi * 100).toFixed(1)}% ROI): stake ajustada ${(oldStake * 100).toFixed(2)}% → ${(s.stakePct * 100).toFixed(2)}%.`);
+  const isCombo = s.mode === 'combos';
+  const minSp = isCombo ? 0.035 : 0.045, maxSp = isCombo ? 0.08 : 0.10;
+  const rawSt = +(s.stakePct || (isCombo ? 0.055 : 0.07));
+  const oldStake = rawSt >= 0.035 ? rawSt : (isCombo ? 0.055 : 0.07);
+  if (dd >= 0.10) {
+    s.stakePct = +Math.max(minSp, oldStake * 0.85).toFixed(4);
+    if (s.stakePct < oldStake) changes.push(`Proteção de drawdown (${(dd * 100).toFixed(1)}%): stake reduzida ${(oldStake * 100).toFixed(1)}% → ${(s.stakePct * 100).toFixed(1)}%.`);
+  } else if (ag.stats.roi > 0.04 && ag.bankCurrent >= peak * 0.99 && oldStake < maxSp) {
+    s.stakePct = +Math.min(maxSp, oldStake * 1.06).toFixed(4);
+    if (s.stakePct > oldStake) changes.push(`Renda positiva (+${(ag.stats.roi * 100).toFixed(1)}% ROI): stake ajustada ${(oldStake * 100).toFixed(1)}% → ${(s.stakePct * 100).toFixed(1)}%.`);
   }
 
   if (rCnt > gCnt) {
@@ -2200,7 +2233,8 @@ function renderResultados() {
 
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
-  if (tab === 'Ao Vivo' || liveScores.some(m => m.state === 'in') || (tab === 'Agentes' && hasPendingStartedPick())) fetchLiveScores(false);
+  const comboStarted = tab === 'Combinadas' && comboView === 'history' && (combosHistory.days || []).some(d => (d.combos || []).some(c => c.status === 'PENDING' && (c.legs || []).some(l => l.status === 'PENDING' && Date.parse(l.commenceTime || '') <= Date.now())));
+  if (tab === 'Ao Vivo' || liveScores.some(m => m.state === 'in') || (tab === 'Agentes' && hasPendingStartedPick()) || comboStarted) fetchLiveScores(false);
 }, 30000);
 const game = e => EV[e] ? EV[e].slice(1).join(' - ') : e;
 const whenShort = iso => iso ? new Date(iso).toLocaleString('pt-PT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
@@ -2462,7 +2496,107 @@ function renderGameExpanded(e, oBtn){
   return`<div class="gcard-exp">${ctxHtml}${extraHtml||'<div class="m">Sem mercados adicionais publicados para este jogo.</div>'}${cmpHtml}</div>`;
 }
 
+let _liveCombosCache = { key: '', data: [] };
+function getLiveSettledCombosDays() {
+  const now = Date.now();
+  const daysRaw = (Array.isArray(combosHistory?.days) ? combosHistory.days : []).filter(d => {
+    const t = Number(d?.createdAt) || Date.parse(d?.date || '');
+    return Number.isFinite(t) && now - t <= 7 * 864e5;
+  });
+  const key = `${liveScoresAt}|${combosHistory?.updatedAt || 0}|${daysRaw.length}`;
+  if (_liveCombosCache.key === key) return _liveCombosCache.data;
+  if (!daysRaw.length || !liveScores.some(m => m.state === 'post')) {
+    _liveCombosCache = { key, data: daysRaw };
+    return daysRaw;
+  }
+  let any = false;
+  outer: for (const d of daysRaw) {
+    for (const c of (d.combos || [])) {
+      if (c.status !== 'PENDING') continue;
+      for (const l of (c.legs || [])) {
+        if (l.status === 'PENDING' && findFinishedResultForPick(l)) { any = true; break outer; }
+      }
+    }
+  }
+  if (!any) {
+    _liveCombosCache = { key, data: daysRaw };
+    return daysRaw;
+  }
+  const cloned = JSON.parse(JSON.stringify(daysRaw));
+  for (const d of cloned) {
+    for (const c of (d.combos || [])) {
+      if (c.status !== 'PENDING') continue;
+      const legs = c.legs || [];
+      for (const l of legs) {
+        if (l.status !== 'PENDING') continue;
+        const hit = findFinishedResultForPick(l);
+        if (!hit) continue;
+        const st = gradeOutcomeClient(l, hit.hs, hit.as);
+        if (!st) continue;
+        l.status = st;
+        l.score = hit.label;
+        l.liveSettled = true;
+      }
+      if (legs.some(l => l.status === 'RED')) {
+        c.status = 'RED'; c.pnl = -(+c.stake || 10); c.settledAt = now; c.liveSettled = true;
+      } else if (legs.length && legs.every(l => l.status === 'GREEN' || l.status === 'VOID')) {
+        const eo = legs.reduce((a, l) => a * (l.status === 'GREEN' ? (+l.odd) : 1), 1);
+        c.status = eo > 1 ? 'GREEN' : 'VOID';
+        c.pnl = c.status === 'GREEN' ? +((+c.stake || 10) * (eo - 1)).toFixed(2) : 0;
+        c.settledAt = now; c.liveSettled = true;
+      }
+    }
+  }
+  _liveCombosCache = { key, data: cloned };
+  return cloned;
+}
+
 function renderCombinadas(){
+  const histDays = getLiveSettledCombosDays();
+  const flatC = histDays.flatMap(d => d.combos || []);
+  const hG = flatC.filter(c => c.status === 'GREEN').length;
+  const hR = flatC.filter(c => c.status === 'RED').length;
+  const hP = flatC.filter(c => c.status === 'PENDING').length;
+
+  const switcher = `<div class="sport-tabs" style="margin-bottom:12px">
+    <button type="button" class="sport-tab ${comboView==='today'?'on':''}" data-cview="today">🎯 5 Sugestões de Hoje</button>
+    <button type="button" class="sport-tab ${comboView==='history'?'on':''}" data-cview="history">📅 Histórico (Últimos 7 dias)<span class="st-cnt">${hG}G/${hR}R${hP?` · ${hP}⏳`:''}</span></button>
+  </div>`;
+
+  if (comboView === 'history') {
+    const bestWin = flatC.filter(c => c.status === 'GREEN').sort((a,b) => (+b.odd) - (+a.odd))[0];
+    const dash = `<div class="dash-grid">
+      <div class="dash-card" style="--dc:var(--acc2)"><small>📅 Dias guardados</small><b class="dv num">${histDays.length} / 7</b><span class="ds">Retenção máx. 1 semana</span></div>
+      <div class="dash-card" style="--dc:var(--g)"><small>🟢 Combinadas GREEN</small><b class="dv num" style="color:var(--g)">${hG}</b><span class="ds">Fechadas automaticamente</span></div>
+      <div class="dash-card" style="--dc:var(--red)"><small>🔴 Combinadas RED</small><b class="dv num" style="color:var(--red)">${hR}</b><span class="ds">Falhou pelo menos 1 jogo</span></div>
+      <div class="dash-card" style="--dc:var(--warn)"><small>${bestWin?'🏆 Maior Odd Acertada':'⏳ Ainda em jogo'}</small><b class="dv num">${bestWin?'@'+(+bestWin.odd).toFixed(2):hP}</b><span class="ds">${bestWin?clean(bestWin.name):'Aguardar final dos jogos'}</span></div>
+    </div>`;
+
+    if (!histDays.length) {
+      return switcher + dash + `<div class="card"><p class="m" style="margin:0">Ainda não há histórico guardado. A partir de hoje, as 5 combinadas sugeridas são gravadas automaticamente todos os dias (até 7 dias atrás).</p></div>`;
+    }
+
+    const body = histDays.map(d => {
+      const cs = d.combos || [];
+      const dg = cs.filter(c=>c.status==='GREEN').length, dr = cs.filter(c=>c.status==='RED').length, dp = cs.filter(c=>c.status==='PENDING').length;
+      const dLabel = d.createdAt ? new Date(d.createdAt).toLocaleDateString('pt-PT',{weekday:'long',day:'2-digit',month:'2-digit'}) : d.date;
+      const cards = cs.map((c, ci) => {
+        const stB = c.status==='GREEN'?`<span class="badge b-ok">🟢 GREEN</span>`:c.status==='RED'?`<span class="badge b-bad">🔴 RED</span>`:c.status==='VOID'?`<span class="badge b-pend">⚪ Anulada</span>`:`<span class="badge b-pend">⏳ Em jogo</span>`;
+        const rtPill = c.liveSettled ? `<span class="badge b-ok" style="padding:1px 6px;font-size:10px">⚡ Tempo real</span>` : '';
+        return `<div class="card k${(c.idx||ci+1)-1} res-${c.status}">
+          <div class="row" style="margin-top:0"><b>#${c.idx||ci+1} ${clean(c.name)} ${rtPill}</b><span style="display:flex;gap:6px;align-items:center">${stB}<span class="odd-chip">@${(+c.odd).toFixed(2)}</span></span></div>
+          <div class="m" style="margin-bottom:6px">Prob. conjunta <b>${pc(c.pModel||0)}</b> · EV ${sgn(c.ev||0)}</div>
+          ${(c.legs||[]).map(l => {
+            const ic = l.status==='GREEN'?'🟢':l.status==='RED'?'🔴':l.status==='VOID'?'⚪':'⏳';
+            return `<div class="leg ${l.sport}"><div><b>${ic} ${clean(l.label)}</b><div class="m">${ICO[l.sport]||''} ${clean(l.home)} - ${clean(l.away)} · ${whenShort(l.commenceTime)}${l.score?` · 🏁 <b>${clean(l.score)}</b>`:''}</div></div><span class="odd-chip">@${(+l.odd).toFixed(2)}</span></div>`;
+          }).join('')}
+        </div>`;
+      }).join('');
+      return `<div class="sec-title"><span>📅 ${clean(dLabel)} (${clean(d.date)})</span><span class="lg-tag">${dg}G / ${dr}R${dp?` · ${dp} em jogo`:''}</span></div><div class="combos-grid">${cards}</div>`;
+    }).join('');
+    return switcher + dash + `<div class="m" style="margin-bottom:10px">As 5 sugestões ficam guardadas automaticamente todos os dias (no máximo até <b>7 dias atrás</b>) e fecham a GREEN/RED em tempo real mal os jogos acabam.</div>` + body;
+  }
+
   const items = five();
   const cards = items.map(({n,c,i})=>{
     if(!c)return`<div class="card k${i}"><b>#${i+1} ${n}</b><p class="m">Sem seleções suficientes com estes filtros.</p></div>`;
@@ -2475,7 +2609,7 @@ function renderCombinadas(){
       <div class="act-row"><button type="button" class="btn-pri" data-addcombo="${c.map(l=>l.id)}">+ Boletim</button><button type="button" data-r="${c.map(l=>l.id)}">+ Banca</button></div>
     </div>`;
   }).join('');
-  return`<div class="toolbar"><button type="button" class="btn-pri" data-a="gen">🎲 Gerar novas 5</button><button type="button" class="chip ${onlyEV?'on':''}" data-a="ev">Só +EV</button><button type="button" class="chip ${noRisk?'on':''}" data-a="risk">Excluir risco</button><button type="button" class="chip ${sgm?'on':''}" data-a="sgm">Mesmo jogo</button></div><div class="combos-grid">${cards}</div>`;
+  return switcher + `<div class="toolbar"><button type="button" class="btn-pri" data-a="gen">🎲 Gerar novas 5</button><button type="button" class="chip ${onlyEV?'on':''}" data-a="ev">Só +EV</button><button type="button" class="chip ${noRisk?'on':''}" data-a="risk">Excluir risco</button><button type="button" class="chip ${sgm?'on':''}" data-a="sgm">Mesmo jogo</button></div><div class="combos-grid">${cards}</div>`;
 }
 
 function renderAgentes(){
@@ -2486,10 +2620,13 @@ function renderAgentes(){
     const st = ag.stats || {};
     const pl = +((ag.bankCurrent||100)-(ag.bankStart||100)).toFixed(2);
     const active = activeAgentId === ag.id;
+    const rngTxt = ag.strategy?.mode==='combos' ? '4€–8€' : '5€–10€';
+    const lrnCnt = (ag.journal||[]).length;
     return`<button type="button" class="ag-card ${active?'active':''}" style="--ac:${ag.color||'#6366f1'}" data-ag="${ag.id}">
       <div class="ag-head"><span class="ag-name">${ag.icon} ${clean(ag.name)}</span><span class="m" style="color:${pl>=0?'var(--g)':'var(--red)'};font-weight:700">${pl>=0?'+':''}${pl.toFixed(2)}€</span></div>
       <div class="ag-bank num">${(+ag.bankCurrent||100).toFixed(2)}€</div>
       <div class="ag-stats"><span>${st.greens||0}G / ${st.reds||0}R</span><span>${st.pending||0} em jogo</span><span>ROI ${st.staked?sgn(st.roi||0):'—'}</span></div>
+      <div class="m" style="font-size:11px">💶 Gestão: <b>${rngTxt}</b>${lrnCnt?` · 🧠 ${lrnCnt} dia${lrnCnt>1?'s':''}`:''}</div>
       <div class="m" style="font-size:11.5px;line-height:1.3">${clean(ag.role)}</div>
     </button>`;
   }).join('')}</div>`;
@@ -2558,10 +2695,15 @@ function renderAgentes(){
     </div>`;
 
     const s = selAgent.strategy || {};
-    const last = (selAgent.journal||[])[0];
+    const jList = (selAgent.journal||[]).slice(0, 7);
+    const last = jList[0];
     const hist = selAgent.bankHistory || [];
     const maxB = Math.max(101,...hist.map(h=>+h.bank||100)), minB = Math.min(99,...hist.map(h=>+h.bank||100));
     const wts = Object.entries(s.weights||{}).filter(([,v])=>Math.abs(v-1)>.005);
+    const lrn = selAgent.learning || {};
+    const hf = lrn.highFund, lf = lrn.lowFund;
+    const isC = s.mode === 'combos';
+    const stakeBaseEur = Math.max(isC?4:5, Math.min(isC?8:10, (+selAgent.bankCurrent||100) * (+s.stakePct || (isC?0.055:0.07))));
     detailHtml = `<div class="card" style="border-left-color:${selAgent.color||'var(--acc)'};margin-bottom:14px">
       <div class="row" style="margin-top:0"><b>📊 Estratégia &amp; Aprendizagem — ${selAgent.icon} ${clean(selAgent.name)}</b><span class="ai-chip">${last?(last.simulated?'Simulação: ':'Revisão: ')+whenShort(last.at):'Revisão automática às 23:55 UTC'}</span></div>
       <div class="m">${clean(selAgent.role)}</div>
@@ -2569,11 +2711,12 @@ function renderAgentes(){
         <div class="kpi"><small>Prob. mínima</small><b>${pc(s.minProb||0)}</b></div>
         <div class="kpi"><small>EV mínimo</small><b>${sgn(s.minEdge||0)}</b></div>
         <div class="kpi"><small>Odds aceites</small><b>${(+s.minOdd||1).toFixed(2)}–${(+s.maxOdd||3).toFixed(2)}</b></div>
-        <div class="kpi"><small>Stake por aposta</small><b>${((s.stakePct||.01)*100).toFixed(2)}%</b></div>
+        <div class="kpi"><small>Stake dinâmica</small><b>${((s.stakePct||(isC?0.055:0.07))*100).toFixed(1)}%</b><small>~${stakeBaseEur.toFixed(1)}€ (${isC?'4€–8€':'5€–10€'})</small></div>
       </div>
+      ${(hf?.n||lf?.n)?`<div class="m" style="margin:6px 0">🎯 <b>Aprendizagem por Fundamento:</b> Fund. ≥60: <b>${hf.w||0}/${hf.n||0}</b> (${(hf.pnl||0)>=0?'+':''}${(hf.pnl||0).toFixed(2)}€) · Fund. &lt;60: <b>${lf.w||0}/${lf.n||0}</b> (${(lf.pnl||0)>=0?'+':''}${(lf.pnl||0).toFixed(2)}€) · Atualizações: <b>${lrn.totalUpdates||0}</b></div>`:''}
       ${hist.length>1?`<div class="m"><b>Evolução da banca</b></div><div class="spark">${hist.slice(-24).map(h=>`<i style="height:${maxB>minB?15+85*(h.bank-minB)/(maxB-minB):60}%" title="${h.date}: ${(+h.bank).toFixed(2)}€"></i>`).join('')}</div>`:''}
       ${wts.length?`<div class="bkt-grid">${wts.map(([k,v])=>`<div class="bkt"><b>${clean(agSegLabel(k))}</b><div class="m">Peso ${(+v).toFixed(2)} ${v<1?'↓':'↑'}</div></div>`).join('')}</div>`:''}
-      ${last?`<div style="margin-top:10px"><b>Diário (${last.date}${last.simulated?' · 🧪 Simulado':''})</b>${(last.lessons||[]).map(x=>`<div class="m">• ${clean(x)}</div>`).join('')}${(last.changes||[]).map(x=>`<div class="m" style="color:var(--acc2)">→ ${clean(x)}</div>`).join('')}</div>`:''}
+      ${jList.length?`<div style="margin-top:10px"><b>🧠 Diário de Aprendizagem Diária (últimos ${jList.length} dia${jList.length>1?'s':''})</b>${jList.map(j=>`<div class="adv-box" style="margin-top:6px"><div style="display:flex;justify-content:space-between;gap:6px"><b>${clean(j.date)}${j.simulated?' · 🧪 Simulado':''}</b><span class="m"><b>${j.greens||0}G / ${j.reds||0}R</b> · ${(j.pnl||0)>=0?'+':''}${(+j.pnl||0).toFixed(2)}€ · Banca ${(+j.bank||100).toFixed(2)}€</span></div>${(j.lessons||[]).map(x=>`<div class="m">• ${clean(x)}</div>`).join('')}${(j.changes||[]).map(x=>`<div class="m" style="color:var(--acc2)">→ ${clean(x)}</div>`).join('')}</div>`).join('')}</div>`:''}
     </div>`;
   } else if (lastAgentSimReport && lastAgentSimReport.agentId === 'ALL') {
     const r = lastAgentSimReport;
@@ -2616,7 +2759,8 @@ function renderAgentes(){
       ? `<span class="form-impact-pill ${(x.ctxDelta||0)>0.002?'pos':(x.ctxDelta||0)<-0.002?'neg':''}" title="${clean(x.formNote||'Análise fundamental aplicada')}">${(x.ctxDelta||0)>=0?'+':''}${((x.ctxDelta||0)*100).toFixed(1)}%</span>`
       : '';
     const scoutLine = (x.scouting?.reasons?.length ? x.scouting.reasons.join(' · ') : x.formNote) || '';
-    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${fundPillHtml} ${formPillHtml}</div>${scoutLine?`<div class="m" style="font-size:11.5px">🎯 ${clean(scoutLine)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b></span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
+    const stkPill = x.stakeReason ? ` · <span class="lg-tag" title="${clean(x.stakeReason)}">${x.stakeTier==='alta'?'🔥':'💶'} ${clean(x.stakeReason)}</span>` : '';
+    return`<div class="card ${x.sport} res-${x.status}"><div class="row" style="margin-top:0"><b>${clean(x.label)} ${simBannerPill}</b>${badge(x)}</div><div class="m">${agPill} <span class="tag ${x.sport}">${ICO[x.sport]} ${SP[x.sport]}</span> <b>${clean(x.home)} - ${clean(x.away)}</b> · ${whenShort(x.commenceTime)} ${lsPickHtml} ${fundPillHtml} ${formPillHtml}</div>${scoutLine?`<div class="m" style="font-size:11.5px">🎯 ${clean(scoutLine)}</div>`:''}<div class="row"><span class="m">Odd <b>@${(+x.odd).toFixed(2)}</b>${x.bookmaker?` (${clean(x.bookmaker)})`:''} · Stake <b>${(+x.stake).toFixed(2)}€</b> · Prob. <b>${pc(x.pModel||0)}</b>${stkPill}</span>${x.score?`<span class="lg-tag">🏁 ${clean(x.score)}</span>`:''}</div></div>`;
   }).join('');
 
   return`<div class="row" style="margin:0 0 12px">
@@ -2789,10 +2933,11 @@ function xray(id){
 
 // ---------- Eventos Globais ----------
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd],[data-jumpres]');
+  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd],[data-jumpres],[data-cview]');
   if(!el)return;
   if(el.tagName==='A')e.preventDefault();
   const d=el.dataset,a=d.a;
+  if(d.cview){comboView=d.cview;render();return}
   if(d.jumpres!=null){resSport=d.jumpres;tab='Resultados';render();loadFinishedOddsForVisible(24);return}
   if(d.lvsp!=null){lvSport=d.lvsp;render();return}
   if(d.ressp!=null){resSport=d.ressp;render();loadFinishedOddsForVisible(24);return}
@@ -3704,8 +3849,10 @@ Promise.all([
   fetch('./agents.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
   fetch('./context.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
   fetch('./shadow.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
-]).then(([d,s,ag,ctx,sh])=>{
+  fetch('./combos_history.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null),
+]).then(([d,s,ag,ctx,sh,ch])=>{
   let chg=false;
+  if(ch&&Array.isArray(ch.days)){combosHistory=ch;chg=true}
   if(Array.isArray(sh))shadowOdds=sh;
   if(ctx&&ctx.matches){matchContext=ctx.matches;chg=true}
   if(ag&&Array.isArray(ag.agents)&&ag.agents.length){agentsState=ag;chg=true}

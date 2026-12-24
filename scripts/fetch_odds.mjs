@@ -1561,6 +1561,133 @@ function trackShadow(shadow, legs) {
   }
 }
 
+// ---------- Histórico de 7 dias das 5 Combinadas sugeridas pelo site ----------
+export function loadCombosHistory(path) {
+  if (!existsSync(path)) return { updatedAt: Date.now(), days: [] };
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8'));
+    return {
+      updatedAt: Number(raw?.updatedAt) || Date.now(),
+      days: Array.isArray(raw?.days) ? raw.days : [],
+    };
+  } catch {
+    return { updatedAt: Date.now(), days: [] };
+  }
+}
+
+export function pruneCombosHistory(hist, now = Date.now()) {
+  const maxAge = 7 * 864e5;
+  hist.days = (Array.isArray(hist?.days) ? hist.days : []).filter((d) => {
+    const t = Number(d?.createdAt) || Date.parse(d?.date || '');
+    return Number.isFinite(t) && now - t <= maxAge;
+  });
+  hist.days.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  hist.updatedAt = now;
+  return hist;
+}
+
+function subsetsEvents(a, k, f = 0, c = [], r = []) {
+  if (c.length === k) {
+    r.push(c);
+    return r;
+  }
+  for (let i = f; i < a.length; i++) {
+    const l = a[i];
+    if (c.some((x) => x.eventId === l.eventId)) continue;
+    subsetsEvents(a, k, i + 1, [...c, l], r);
+  }
+  return r;
+}
+
+export function buildDailyFiveCombos(candidates, now = Date.now()) {
+  const base = (candidates || []).filter((c) => {
+    const st = Date.parse(c.commenceTime);
+    return Number.isFinite(st) && st > now + 15 * 60 * 1000 && !(c.sport === 'T' && c.market === 'totals');
+  });
+  const P = (c) => c.reduce((s, l) => s * Number(l.pModel), 1);
+  const O = (c) => c.reduce((s, l) => s * Number(l.odd), 1);
+  const EV = (c) => P(c) * O(c) - 1;
+  const used = new Set();
+
+  const posAll = [...base].filter((l) => l.ev > 0).sort((a, b) => b.ev - a.ev);
+  const posReal = posAll.filter((l) => l.pModel >= 0.30 && l.odd <= 4.0 && l.refSource !== 'Power De-Vig');
+  const posFallback = base.filter((l) => l.pModel >= 0.35 && l.odd <= 3.6 && l.ev >= -0.025).sort((a, b) => b.ev - a.ev);
+  const pos = posReal.length >= 3 ? posReal : [...posReal, ...posFallback.filter((x) => !posReal.includes(x))].slice(0, 15);
+  const multiPool = ['B', 'F', 'T'].flatMap((sp) =>
+    base.filter((l) => l.sport === sp && l.pModel > 0.38 && l.odd <= 3.6).sort((a, b) => b.ev - a.ev).slice(0, 7)
+  );
+  const riskCand = base.filter((l) => l.pModel >= 0.35 && l.odd >= 1.50 && l.odd <= 2.85);
+  const riskBase = (riskCand.length >= 6 ? riskCand : base.filter((l) => l.pModel >= 0.26 && l.odd <= 3.2))
+    .sort((a, b) => (b.ev + b.pModel * 0.15) - (a.ev + a.pModel * 0.15))
+    .slice(0, 15);
+
+  const specs = [
+    ['Conservadora', base.filter((l) => (l.conf ?? 60) >= 58).sort((a, b) => b.pModel - a.pModel).slice(0, 10), [2], (c) => P(c), (c) => P(c) >= 0.35 && O(c) <= 4.0],
+    ['Valor (+EV)', pos.slice(0, 15), [2, 3], (c) => EV(c) * P(c) ** 0.35, (c) => P(c) >= 0.10 && O(c) <= 15.0],
+    ['Basquetebol', base.filter((l) => l.sport === 'B' && l.pModel >= 0.34).sort((a, b) => (b.ev + b.pModel * 0.4) - (a.ev + a.pModel * 0.4)).slice(0, 15), [2, 3], (c) => P(c) * (1 + 2 * EV(c)), (c) => P(c) >= 0.14 && O(c) <= 12.0],
+    ['Multi-desporto', multiPool, [3], (c) => new Set(c.map((l) => l.sport)).size * 10 + EV(c), (c) => P(c) >= 0.12 && O(c) <= 15.0],
+    ['Arriscada', riskBase, [4, 3], (c) => O(c) * P(c) ** 0.65, (c) => P(c) >= 0.04 && O(c) <= 25.0],
+  ];
+
+  const combos = [];
+  specs.forEach(([name, pool, ks, score, ok], idx) => {
+    const all = ks
+      .flatMap((k) => subsetsEvents(pool, k))
+      .filter(ok)
+      .sort((a, b) => score(b) - score(a))
+      .filter((c) => !used.has(c.map((l) => l.key).sort().join('|')));
+    const chosen = all[0];
+    if (!chosen) return;
+    used.add(chosen.map((l) => l.key).sort().join('|'));
+    const odd = +O(chosen).toFixed(2);
+    const pModel = +P(chosen).toFixed(4);
+    combos.push({
+      idx: idx + 1,
+      name,
+      odd,
+      pModel,
+      ev: +(pModel * odd - 1).toFixed(4),
+      stake: 10,
+      pnl: 0,
+      status: 'PENDING',
+      settledAt: null,
+      legs: chosen.map((l) => ({
+        key: l.key,
+        eventId: l.eventId,
+        sport: l.sport,
+        sportKey: l.sportKey,
+        league: l.league,
+        home: l.home,
+        away: l.away,
+        commenceTime: l.commenceTime,
+        threeWay: Boolean(l.threeWay),
+        market: l.market,
+        side: l.side,
+        line: l.line ?? null,
+        label: l.label,
+        odd: l.odd,
+        pModel: l.pModel,
+        status: 'PENDING',
+        score: null,
+      })),
+    });
+  });
+  return combos;
+}
+
+function ensureDailyCombosSnapshot(hist, events, model, now = Date.now()) {
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (!hist.days.some((d) => d.date === today) && Array.isArray(events) && events.length) {
+    const combos = buildDailyFiveCombos(extractCandidateLegs(events, model), now);
+    if (combos.length) {
+      hist.days.unshift({ date: today, createdAt: now, combos });
+      console.log(`[HISTÓRICO] Guardadas ${combos.length} combinadas sugeridas para ${today} (retenção máx. 7 dias).`);
+    }
+  }
+  pruneCombosHistory(hist, now);
+  return hist;
+}
+
 async function main() {
   const root = (f) => fileURLToPath(new URL(`../${f}`, import.meta.url));
   if (REFRESH_CONTEXT_ONLY) {
@@ -1579,6 +1706,8 @@ async function main() {
   if (!SETTLE_ONLY) requireKey();
   const sim = loadSim(root('sim.json'));
   const agentsState = loadAgents(root('agents.json'));
+  const combosHistory = loadCombosHistory(root('combos_history.json'));
+  const existingOdds = existsSync(root('odds.json')) ? JSON.parse(readFileSync(root('odds.json'), 'utf8')) : { events: [] };
 
   // Apostas antigas ficam marcadas; picks válidos sem agentId atribuem-se ao Caçador de Valor
   for (const p of sim.picks) {
@@ -1599,6 +1728,9 @@ async function main() {
   });
   const shadow = existsSync(root('shadow.json')) ? JSON.parse(readFileSync(root('shadow.json'), 'utf8')) : [];
   await settlePendingSimulations({ picks: shadow, tickets: [], bankCurrent: 0, model: sim.model });
+  const comboTicketsFlat = combosHistory.days.flatMap((d) => d.combos || []);
+  const combosSettled = await settlePendingSimulations({ picks: [], tickets: comboTicketsFlat, bankCurrent: 0, model: { buckets: {} } });
+  if (combosSettled.length) console.log(`Histórico Combinadas: ${combosSettled.length} combinadas liquidadas.`);
   console.log(`Resultados: ${settled.length} apostas resolvidas. Banca global simulada: ${sim.bankCurrent.toFixed(2)}€`);
   for (const x of settled) console.log(`  [${x.agentId || 'legacy'}] ${x.status.padEnd(5)} ${(x.label || x.title || '').slice(0, 55)} (${x.pnl >= 0 ? '+' : ''}${(+x.pnl).toFixed(2)}€)`);
 
@@ -1608,9 +1740,10 @@ async function main() {
     console.log(`${ag.icon} ${ag.name} (${ag.bankCurrent.toFixed(2)}€): ${j?.lessons?.[0] || '—'}`);
   }
 
+  let eventsForSnapshot = Array.isArray(existingOdds?.events) ? existingOdds.events : [];
   if (!SETTLE_ONLY) {
-    const existingOdds = existsSync(root('odds.json')) ? JSON.parse(readFileSync(root('odds.json'), 'utf8')) : { events: [] };
-    const events = await fetchOdds(Array.isArray(existingOdds?.events) ? existingOdds.events : []);
+    const events = await fetchOdds(eventsForSnapshot);
+    eventsForSnapshot = events;
     const context = await fetchMatchContext(events);
     writeJsonAtomic(root('context.json'), context, 0);
     console.log(`Contexto profundo recolhido (ESPN + SportsGambler + EuroLeague): ${Object.keys(context.matches).length}/${events.length} jogos.`);
@@ -1639,9 +1772,11 @@ async function main() {
     console.log(`Odds recolhidas: ${events.length} jogos.`);
   }
 
+  ensureDailyCombosSnapshot(combosHistory, eventsForSnapshot, sim.model);
   sim.updatedAt = Date.now();
   writeJsonAtomic(root('sim.json'), sim);
   writeJsonAtomic(root('agents.json'), agentsState);
+  writeJsonAtomic(root('combos_history.json'), combosHistory);
   // Mantém agent.json como espelho do agente principal (compatibilidade)
   const valorAgent = agentsState.agents.find((a) => a.id === 'valor') || agentsState.agents[0];
   writeJsonAtomic(root('agent.json'), valorAgent);

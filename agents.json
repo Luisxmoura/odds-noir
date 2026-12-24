@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798102365755,
+  "updatedAt": 1798116547997,
   "agents": [
     {
       "id": "conservador",
@@ -24,7 +24,7 @@
         "minEdge": -0.01,
         "minOdd": 1.22,
         "maxOdd": 1.75,
-        "stakePct": 0.015,
+        "stakePct": 0.0848,
         "picksPerDay": 3,
         "sports": [
           "B",
@@ -33,6 +33,20 @@
         ],
         "mode": "singles",
         "weights": {}
+      },
+      "learning": {
+        "highFund": {
+          "n": 0,
+          "w": 0,
+          "pnl": 0
+        },
+        "lowFund": {
+          "n": 3,
+          "w": 3,
+          "pnl": 1.59
+        },
+        "totalUpdates": 0,
+        "lastLearnedAt": null
       },
       "bankHistory": [
         {
@@ -51,7 +65,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798102365755,
+          "at": 1798116547997,
           "settled": 3,
           "greens": 3,
           "reds": 0,
@@ -59,11 +73,13 @@
           "pnl": 1.59,
           "bank": 101.59,
           "lessons": [
+            "3/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+            "Banca em lucro (+35.3% ROI): stake aumentada para maximizar retorno.",
             "1 resolvidas agora: 1G / 0R (+0.58€).",
             "3/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [
-            "Estratégia mantida."
+            "Stake base 8.0% → 8.5%"
           ]
         },
         {
@@ -108,7 +124,7 @@
         "minEdge": 0.012,
         "minOdd": 1.45,
         "maxOdd": 3.6,
-        "stakePct": 0.012,
+        "stakePct": 0.07,
         "picksPerDay": 4,
         "sports": [
           "B",
@@ -117,6 +133,20 @@
         ],
         "mode": "singles",
         "weights": {}
+      },
+      "learning": {
+        "highFund": {
+          "n": 0,
+          "w": 0,
+          "pnl": 0
+        },
+        "lowFund": {
+          "n": 2,
+          "w": 2,
+          "pnl": 1.77
+        },
+        "totalUpdates": 0,
+        "lastLearnedAt": null
       },
       "bankHistory": [
         {
@@ -135,7 +165,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798102365755,
+          "at": 1798116547997,
           "settled": 5,
           "greens": 4,
           "reds": 1,
@@ -143,6 +173,7 @@
           "pnl": 2.19,
           "bank": 101.77,
           "lessons": [
+            "2/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
             "1 resolvidas agora: 1G / 0R (+0.42€).",
             "2/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
@@ -192,13 +223,27 @@
         "minEdge": 0.005,
         "minOdd": 1.4,
         "maxOdd": 3.2,
-        "stakePct": 0.012,
+        "stakePct": 0.07,
         "picksPerDay": 3,
         "sports": [
           "F"
         ],
         "mode": "singles",
         "weights": {}
+      },
+      "learning": {
+        "highFund": {
+          "n": 0,
+          "w": 0,
+          "pnl": 0
+        },
+        "lowFund": {
+          "n": 0,
+          "w": 0,
+          "pnl": 0
+        },
+        "totalUpdates": 0,
+        "lastLearnedAt": null
       },
       "bankHistory": [
         {
@@ -217,7 +262,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798102365755,
+          "at": 1798116547997,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -225,7 +270,7 @@
           "pnl": 0,
           "bank": 100,
           "lessons": [
-            "Sem apostas liquidadas desde a última verificação.",
+            "0/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
             "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [
@@ -274,13 +319,27 @@
         "minEdge": 0.003,
         "minOdd": 1.35,
         "maxOdd": 2.85,
-        "stakePct": 0.012,
+        "stakePct": 0.07,
         "picksPerDay": 3,
         "sports": [
           "B"
         ],
         "mode": "singles",
         "weights": {}
+      },
+      "learning": {
+        "highFund": {
+          "n": 0,
+          "w": 0,
+          "pnl": 0
+        },
+        "lowFund": {
+          "n": 1,
+          "w": 0,
+          "pnl": -1
+        },
+        "totalUpdates": 0,
+        "lastLearnedAt": null
       },
       "bankHistory": [
         {
@@ -299,7 +358,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798102365755,
+          "at": 1798116547997,
           "settled": 0,
           "greens": 0,
           "reds": 0,
@@ -307,7 +366,7 @@
           "pnl": 0,
           "bank": 99,
           "lessons": [
-            "Sem apostas liquidadas desde a última verificação.",
+            "1/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
             "1/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [
@@ -356,7 +415,7 @@
         "minEdge": -0.005,
         "minOdd": 1.22,
         "maxOdd": 2.15,
-        "stakePct": 0.01,
+        "stakePct": 0.055,
         "picksPerDay": 2,
         "sports": [
           "B",
@@ -365,6 +424,20 @@
         ],
         "mode": "combos",
         "weights": {}
+      },
+      "learning": {
+        "highFund": {
+          "n": 0,
+          "w": 0,
+          "pnl": 0
+        },
+        "lowFund": {
+          "n": 0,
+          "w": 0,
+          "pnl": 0
+        },
+        "totalUpdates": 0,
+        "lastLearnedAt": null
       },
       "bankHistory": [
         {
@@ -383,7 +456,7 @@
       "journal": [
         {
           "date": "2026-12-24",
-          "at": 1798102365755,
+          "at": 1798116547997,
           "settled": 2,
           "greens": 1,
           "reds": 1,
@@ -391,7 +464,7 @@
           "pnl": -0.79,
           "bank": 100,
           "lessons": [
-            "Sem apostas liquidadas desde a última verificação.",
+            "0/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
             "0/10 apostas resolvidas nos últimos 30 dias para iniciar recalibração."
           ],
           "changes": [
