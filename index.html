@@ -148,7 +148,7 @@ main#app{padding:18px 0 32px}
   font-size:11.5px;font-weight:700;background:var(--sbg,var(--acc-soft));color:var(--s,var(--acc2));
 }
 .lg-tag{
-  display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;
+  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;
   font-size:11.5px;font-weight:500;background:rgba(148,163,184,.12);color:var(--ink2);
 }
 .ai-chip{
@@ -537,6 +537,10 @@ html[data-theme="light"] .agent-spotlight{
 .cmp-bank-row:first-of-type{border-top:0}
 .team-logo{width:18px;height:18px;object-fit:contain;flex-shrink:0;vertical-align:middle;border-radius:3px}
 .team-logo.lg{width:22px;height:22px}
+.league-logo{width:16px;height:16px;object-fit:contain;flex-shrink:0;vertical-align:middle;border-radius:3px}
+.league-logo.sec{width:22px;height:22px}
+.league-logo.light-pill{background:rgba(255,255,255,.92);padding:1px 3px;border-radius:4px;width:auto;max-width:58px}
+.league-logo.sec.light-pill{height:20px;max-width:74px;padding:2px 4px}
 .team-inline{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .brain-box{background:var(--bg2);border:1px solid rgba(168,85,247,.28);border-radius:12px;padding:12px 14px;margin:10px 0}
 .brain-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-top:8px}
@@ -678,6 +682,7 @@ $('themeBtn').onclick = () => {
   const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem('on_theme', next); } catch (e) {}
+  render();
 };
 $('cfgBtn').onclick = () => $('cfgDlg').showModal();
 $('cfgClose').onclick = () => $('cfgDlg').close();
@@ -981,6 +986,42 @@ function teamLogoHtml(name, sport, directUrl = '', size = 18) {
   const url = (directUrl && /^https:\/\//i.test(directUrl)) ? directUrl : findTeamLogo(name, sport);
   if (!url) return '';
   return `<img src="${clean(url)}" alt="" class="team-logo${size >= 22 ? ' lg' : ''}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`;
+}
+const DYNAMIC_LEAGUE_LOGOS = {};
+const LEAGUE_LOGO_CATALOG = [
+  { keys: ['basketball_nba'], re: /\bnba\b/i, light: 'https://a.espncdn.com/i/teamlogos/leagues/500/nba.png', dark: 'https://a.espncdn.com/i/teamlogos/leagues/500/nba.png' },
+  { keys: ['basketball_euroleague'], re: /euroleague/i, light: 'https://upload.wikimedia.org/wikipedia/commons/9/90/EuroLeague_logo.svg', dark: 'https://upload.wikimedia.org/wikipedia/commons/9/90/EuroLeague_logo.svg', lightPillDark: true },
+  { keys: ['soccer_epl'], re: /\b(epl|premier league)\b/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/23.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/23.png' },
+  { keys: ['soccer_portugal_primeira_liga'], re: /primeira liga|liga portugal/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/14.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/14.png' },
+  { keys: ['soccer_spain_la_liga'], re: /la ?liga/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/15.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/15.png' },
+  { keys: ['soccer_efl_champ'], re: /championship/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/24.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/24.png' },
+  { keys: ['soccer_germany_bundesliga'], re: /bundesliga/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/10.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/10.png' },
+  { keys: ['soccer_italy_serie_a'], re: /serie a/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/12.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/12.png' },
+  { keys: ['soccer_belgium_first_div'], re: /belgium|belgian|jupiler|pro league/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/6.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/6.png' },
+  { keys: ['soccer_france_ligue_one'], re: /ligue 1/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/9.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/9.png' },
+  { keys: ['soccer_netherlands_eredivisie'], re: /eredivisie/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/11.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/11.png' },
+  { keys: ['soccer_uefa_champs_league'], re: /champions league/i, light: 'https://a.espncdn.com/i/leaguelogos/soccer/500/2.png', dark: 'https://a.espncdn.com/i/leaguelogos/soccer/500-dark/2.png' },
+  { keys: ['tennis_live', 'tennis_atp', 'tennis_wta'], re: /\b(atp|wta|itf|tennis|tenis|united cup|grand slam|davis|billie|challenger)\b/i, light: 'https://a.espncdn.com/combiner/i?img=/redesign/assets/img/icons/ESPN-icon-tennis.png', dark: 'https://a.espncdn.com/combiner/i?img=/redesign/assets/img/icons/ESPN-icon-tennis.png' },
+];
+function leagueLogoHtml(leagueName, sportKey = '', size = 16) {
+  const isLight = document.documentElement.dataset.theme === 'light';
+  const nm = String(leagueName || '');
+  const sk = String(sportKey || '');
+  let entry = null;
+  if (sk) entry = LEAGUE_LOGO_CATALOG.find(x => x.keys.includes(sk) || (sk.startsWith('tennis_') && x.keys.includes('tennis_live')));
+  if (!entry && nm) entry = LEAGUE_LOGO_CATALOG.find(x => x.re.test(nm));
+  let url = '';
+  let useLightPill = false;
+  if (entry) {
+    url = isLight ? entry.light : entry.dark;
+    useLightPill = !isLight && Boolean(entry.lightPillDark);
+  } else if (nm && DYNAMIC_LEAGUE_LOGOS[norm(nm)]) {
+    const dyn = DYNAMIC_LEAGUE_LOGOS[norm(nm)];
+    url = isLight ? (dyn.light || dyn.dark) : (dyn.dark || dyn.light);
+  }
+  if (!url || !/^https:\/\//i.test(url)) return '';
+  const cls = `league-logo${size >= 20 ? ' sec' : ''}${useLightPill ? ' light-pill' : ''}`;
+  return `<img src="${clean(url)}" alt="" class="${cls}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`;
 }
 function agentEligibleLegs() {
   const extraDcDnb = [];
@@ -2201,6 +2242,13 @@ async function fetchLiveScores(manualRefresh = false) {
           const r = await fetch(url, { cache: 'no-store' });
           if (!r.ok) return [];
           const d = await r.json();
+          const lgLogos = d?.leagues?.[0]?.logos || [];
+          if (lgLogos.length) {
+            const defUrl = lgLogos.find(x => !(x.rel || []).includes('dark'))?.href || lgLogos[0]?.href || '';
+            const darkUrl = lgLogos.find(x => (x.rel || []).includes('dark'))?.href || defUrl;
+            const k = norm(meta.league || d?.leagues?.[0]?.name || '');
+            if (k && (defUrl || darkUrl)) DYNAMIC_LEAGUE_LOGOS[k] = { light: defUrl, dark: darkUrl };
+          }
           return (d?.events || []).flatMap(ev => parseEspnEvent(ev, meta));
         })
       ),
@@ -2344,7 +2392,7 @@ function renderScoreCard(m, includeWinningOdds = false) {
   }
   return `<article class="lcard ${cls}">
     <div class="lcard-top">
-      <div class="gcard-meta"><span class="tag ${m.sport}">${ICO[m.sport]} ${SP[m.sport]}</span><span class="lg-tag">${clean(m.league)}</span>${m.state === 'post' && m.date ? `<span class="m">${whenShort(m.date)}</span>` : ''}</div>
+      <div class="gcard-meta"><span class="tag ${m.sport}">${ICO[m.sport]} ${SP[m.sport]}</span><span class="lg-tag">${leagueLogoHtml(m.league,'',15)}${clean(m.league)}</span>${m.state === 'post' && m.date ? `<span class="m">${whenShort(m.date)}</span>` : ''}</div>
       ${stBadge}
     </div>
     <div class="lcard-teams">
@@ -2392,7 +2440,7 @@ function renderAoVivo() {
     : `<div class="card" style="--s:var(--red)">
         <h4 style="margin:0 0 6px;font-size:16px">📡 ${liveScoresLoading ? 'A procurar jogos ao vivo...' : `Nenhum jogo${spName} a decorrer neste momento`}</h4>
         <div class="m">${q ? 'Experimenta limpar a pesquisa.' : 'Esta aba mostra exclusivamente jogos que estão em campo agora. Assim que um jogo começar, aparece aqui automaticamente (refresh a cada 30s).'}</div>
-        ${nextUp.length ? `<div style="margin-top:10px"><div class="m" style="font-weight:700;margin-bottom:6px">🕒 Próximos a começar${spName}:</div><div style="display:flex;flex-direction:column;gap:5px">${nextUp.map(m => `<div class="m">${ICO[m.sport]} <b>${clean(m.home)} - ${clean(m.away)}</b> <span class="lg-tag">${clean(m.league)}</span> · ${clean(m.statusText)}</div>`).join('')}</div></div>` : ''}
+        ${nextUp.length ? `<div style="margin-top:10px"><div class="m" style="font-weight:700;margin-bottom:6px">🕒 Próximos a começar${spName}:</div><div style="display:flex;flex-direction:column;gap:5px">${nextUp.map(m => `<div class="m" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">${ICO[m.sport]} <b>${clean(m.home)} - ${clean(m.away)}</b> <span class="lg-tag">${leagueLogoHtml(m.league,'',14)}${clean(m.league)}</span> · ${clean(m.statusText)}</div>`).join('')}</div></div>` : ''}
         <div class="act-row" style="margin-top:12px">
           <button type="button" class="btn-pri" data-jumpres="${lvSport}">🏁 Ver Resultados de ${lvSport ? SP[lvSport] : 'Todos'}</button>
           <button type="button" data-a="refreshlive">🔄 Verificar novamente</button>
@@ -2468,7 +2516,7 @@ function renderResultados() {
   const body = filtered.length
     ? Object.entries(byLeague).map(([lg, list]) => {
         const sp = list[0].sport;
-        return `<div class="sec-title"><span class="tag ${sp}">${ICO[sp]} ${SP[sp]}</span><span>${clean(lg)} (${list.length})</span></div><div class="live-grid">${list.map(m => renderScoreCard(m, true)).join('')}</div>`;
+        return `<div class="sec-title">${leagueLogoHtml(lg,'',22)||`<span class="tag ${sp}">${ICO[sp]} ${SP[sp]}</span>`}<span>${clean(lg)} (${list.length})</span></div><div class="live-grid">${list.map(m => renderScoreCard(m, true)).join('')}</div>`;
       }).join('')
     : `<div class="card"><p class="m" style="margin:0">${liveScoresLoading ? 'A carregar resultados...' : `Nenhum resultado de ${clean(spLabel)} corresponde aos filtros atuais.`}</p></div>`;
 
@@ -2508,7 +2556,7 @@ function evBadge(p,o){
   if(e>=-.025)return`<span class="badge b-fair">⚖️ Odd justa (${sgn(e)})</span>`;
   return`<span class="badge b-bad">Margem ${sgn(e)}</span>`;
 }
-const tag = e => `<span class="tag ${EV[e][0]}">${ICO[EV[e][0]]} ${SP[EV[e][0]]}</span>${LG[e]?`<span class="lg-tag">${clean(LG[e])}</span>`:''}`;
+const tag = e => `<span class="tag ${EV[e][0]}">${ICO[EV[e][0]]} ${SP[EV[e][0]]}</span>${LG[e]?`<span class="lg-tag">${leagueLogoHtml(LG[e],EVENT_RAW[e]?.sport_key,15)}${clean(LG[e])}</span>`:''}`;
 const aiChip = l => Math.abs(l.aiDelta||0)>=.001?`<span class="ai-chip">IA ${sgn(l.aiDelta)}</span>`:'';
 const legCard = l => {
   const sm = getSteamInfo(l);
@@ -2569,7 +2617,7 @@ function renderJogos(){
       </div>
       <span class="odd-chip">@${goldPick.l.o.toFixed(2)}</span>
     </div>
-    <div style="font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${clean(goldPick.l.mkt)} <span class="m" style="font-weight:500;display:inline-flex;align-items:center;gap:5px">· ${teamLogoHtml(EV[goldPick.l.e][1],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.home?.logo,18)}${clean(EV[goldPick.l.e][1])} - ${teamLogoHtml(EV[goldPick.l.e][2],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.away?.logo,18)}${clean(EV[goldPick.l.e][2])} (${clean(LG[goldPick.l.e]||'')})</span></div>
+    <div style="font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${clean(goldPick.l.mkt)} <span class="m" style="font-weight:500;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">· ${teamLogoHtml(EV[goldPick.l.e][1],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.home?.logo,18)}${clean(EV[goldPick.l.e][1])} - ${teamLogoHtml(EV[goldPick.l.e][2],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.away?.logo,18)}${clean(EV[goldPick.l.e][2])} <span class="lg-tag">${leagueLogoHtml(LG[goldPick.l.e],EVENT_RAW[goldPick.l.e]?.sport_key,14)}${clean(LG[goldPick.l.e]||'')}</span></span></div>
     <div class="m" style="margin-top:3px">Prob. ajustada <b>${pc(goldPick.c.pAdj)}</b> · EV <b style="color:var(--g)">${sgn(goldPick.c.evAdj)}</b>${goldPick.c.reasons?.length?` · 🎯 ${clean(goldPick.c.reasons.slice(0,3).join(' · '))}`:''}</div>
     <div class="act-row" style="margin-top:8px">
       <button type="button" class="btn-pri" data-o="${goldPick.l.id}">${slipSel.has(goldPick.l.id)?'✓ No boletim':'+ Boletim'}</button>
@@ -2688,7 +2736,8 @@ function renderJogos(){
         ${isExp?renderGameExpanded(e, oBtn):''}
       </article>`;
     }).join('');
-    return`<div class="sec-title"><span class="tag ${sp}">${ICO[sp]} ${SP[sp]}</span><span>${clean(lg)}</span></div><div class="games-grid">${cards}</div>`;
+    const lgKey = EVENT_RAW[list[0][0]]?.sport_key || '';
+    return`<div class="sec-title">${leagueLogoHtml(lg,lgKey,22)||`<span class="tag ${sp}">${ICO[sp]} ${SP[sp]}</span>`}<span>${clean(lg)}</span></div><div class="games-grid">${cards}</div>`;
   }).join('');
   return toolbar + body;
 }
@@ -3059,7 +3108,7 @@ function renderAgentes(){
         <div class="spot-pick">
           <div>
             <b>${Array.isArray(spotItem.legs)?'🎟️ '+clean(spotItem.title):clean(spotItem.label)}</b>
-            <div class="m">${Array.isArray(spotItem.legs)?spotItem.legs.map(sl=>`${ICO[sl.sport]||''} ${clean(sl.home)} - ${clean(sl.away)}`).join(' · '):`${ICO[spotItem.sport]||''} ${clean(spotItem.home)} - ${clean(spotItem.away)} · ${clean(spotItem.league||'')}`}</div>
+            <div class="m" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">${Array.isArray(spotItem.legs)?spotItem.legs.map(sl=>`${teamLogoHtml(sl.home,sl.sport,'',16)}${clean(sl.home)} - ${teamLogoHtml(sl.away,sl.sport,'',16)}${clean(sl.away)}`).join(' · '):`${teamLogoHtml(spotItem.home,spotItem.sport,'',16)}${clean(spotItem.home)} - ${teamLogoHtml(spotItem.away,spotItem.sport,'',16)}${clean(spotItem.away)} <span class="lg-tag">${leagueLogoHtml(spotItem.league,spotItem.sportKey,14)}${clean(spotItem.league||'')}</span>`}</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px">
             <span class="badge ${isPreview?'b-fair':'b-pend'}">${isPreview?'Pronta p/ hoje':(spotItem.simulated?'🧪 Pendente':'⏳ Oficial')}</span>
@@ -3125,7 +3174,7 @@ function renderAgentes(){
         const cls = v >= 1.15 ? 'hi' : v <= 0.88 ? 'lo' : '';
         return `<div class="pillar-row"><div class="pillar-hd"><span>${lbl}</span><b>${v.toFixed(2)}×</b></div><div class="pillar-bar"><i class="${cls}" style="width:${pctW.toFixed(0)}%"></i></div></div>`;
       }).join('')}</div>
-      ${(lwEntries.length||mwEntries.length)?`<div style="margin-top:8px"><div class="m"><b>Especialização aprendida (ligas &amp; mercados):</b></div><div class="aff-pills">${lwEntries.map(([k,v])=>`<span class="aff-pill ${v>1?'up':'dn'}">${clean(k)} ${v>1?'↑':'↓'} ${(+v).toFixed(2)}</span>`).join('')}${mwEntries.map(([k,v])=>{const [spK,mkK]=k.split('|');return `<span class="aff-pill ${v>1?'up':'dn'}">${ICO[spK]||''} ${clean(mkK)} ${v>1?'↑':'↓'} ${(+v).toFixed(2)}</span>`}).join('')}</div></div>`:''}
+      ${(lwEntries.length||mwEntries.length)?`<div style="margin-top:8px"><div class="m"><b>Especialização aprendida (ligas &amp; mercados):</b></div><div class="aff-pills">${lwEntries.map(([k,v])=>`<span class="aff-pill ${v>1?'up':'dn'}">${leagueLogoHtml(k,'',14)}${clean(k)} ${v>1?'↑':'↓'} ${(+v).toFixed(2)}</span>`).join('')}${mwEntries.map(([k,v])=>{const [spK,mkK]=k.split('|');return `<span class="aff-pill ${v>1?'up':'dn'}">${ICO[spK]||''} ${clean(mkK)} ${v>1?'↑':'↓'} ${(+v).toFixed(2)}</span>`}).join('')}</div></div>`:''}
       ${memList.length?`<div style="margin-top:8px"><div class="m"><b>Memória episódica (post-mortem):</b></div>${memList.map(m=>`<div class="mem-item ${m.status}">${m.status==='GREEN'?'🟢':'🔴'} <b>${clean(m.match||m.league)}</b> <span class="m">(${clean(m.date)} · @${(+m.odd||0).toFixed(2)})</span> — ${clean(m.lesson)}</div>`).join('')}</div>`:''}
     </div>`;
     const isC = s.mode === 'combos';
