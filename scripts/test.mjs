@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines } from './fetch_odds.mjs';
+import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs } from './fetch_odds.mjs';
 import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake } from './agents.mjs';
 import { buildAlertMessages, sendTelegramAlert } from './notify_telegram.mjs';
 
@@ -223,4 +223,102 @@ test('alertas Telegram: formata mensagens e ignora com segurança sem secrets', 
   const res = await sendTelegramAlert(telegramText, {});
   assert.equal(res.sent, false);
   assert.equal(res.reason, 'missing_secrets');
+});
+
+test('liquidação DC (1X/X2/12) e DNB', () => {
+  assert.equal(g({ market: 'dc', side: 'dc1x' }, 2, 1), 'GREEN');
+  assert.equal(g({ market: 'dc', side: 'dc1x' }, 1, 1), 'GREEN');
+  assert.equal(g({ market: 'dc', side: 'dc1x' }, 0, 2), 'RED');
+  assert.equal(g({ market: 'dc', side: 'dcx2' }, 1, 1), 'GREEN');
+  assert.equal(g({ market: 'dc', side: 'dcx2' }, 0, 1), 'GREEN');
+  assert.equal(g({ market: 'dc', side: 'dcx2' }, 2, 0), 'RED');
+  assert.equal(g({ market: 'dc', side: 'dc12' }, 2, 1), 'GREEN');
+  assert.equal(g({ market: 'dc', side: 'dc12' }, 1, 1), 'RED');
+  assert.equal(g({ market: 'dnb', side: 'home' }, 2, 1), 'GREEN');
+  assert.equal(g({ market: 'dnb', side: 'home' }, 1, 1), 'VOID');
+  assert.equal(g({ market: 'dnb', side: 'home' }, 0, 1), 'RED');
+  assert.equal(g({ market: 'dnb', side: 'away' }, 1, 2), 'GREEN');
+  assert.equal(g({ market: 'dnb', side: 'away' }, 1, 1), 'VOID');
+});
+
+test('extractCandidateLegs gera DC (1X/X2) e DNB com odds dutching exatas e sem +EV artificial', () => {
+  const future = new Date(Date.now() + 24 * 36e5).toISOString();
+  // Odds justas (~100% overround): Home 2.00 (50%), Draw 4.00 (25%), Away 4.00 (25%)
+  const events = [{
+    id: 'fx1',
+    sport_key: 'soccer_epl',
+    sport_title: 'EPL',
+    home_team: 'Home FC',
+    away_team: 'Away FC',
+    commence_time: future,
+    bookmakers: [{
+      key: 'pinnacle',
+      title: 'Pinnacle',
+      markets: [{
+        key: 'h2h',
+        outcomes: [
+          { name: 'Home FC', price: 2.0 },
+          { name: 'Draw', price: 4.0 },
+          { name: 'Away FC', price: 4.0 },
+        ],
+      }],
+    }],
+  }];
+  const legs = extractCandidateLegs(events, { buckets: {} });
+  const dc1x = legs.find((l) => l.market === 'dc' && l.side === 'dc1x');
+  const dcx2 = legs.find((l) => l.market === 'dc' && l.side === 'dcx2');
+  const dnbH = legs.find((l) => l.market === 'dnb' && l.side === 'home');
+  const dnbA = legs.find((l) => l.market === 'dnb' && l.side === 'away');
+  assert.ok(dc1x && dcx2 && dnbH && dnbA, 'deve gerar 1X, X2, DNB1 e DNB2');
+  // 1 / (1/2 + 1/4) = 1.33, P = 0.75
+  assert.equal(dc1x.odd, 1.33);
+  assert.ok(Math.abs(dc1x.pBase - 0.75) < 0.01);
+  assert.ok(Math.abs(dc1x.ev) < 0.01, `EV 1X deve ser ~0, obtido ${dc1x.ev}`);
+  // 1 / (1/4 + 1/4) = 2.00, P = 0.50
+  assert.equal(dcx2.odd, 2.0);
+  assert.ok(Math.abs(dcx2.pBase - 0.5) < 0.01);
+  // 2.0 * (1 - 1/4) = 1.50, P = 0.5/0.75 = 0.6667
+  assert.equal(dnbH.odd, 1.5);
+  assert.ok(Math.abs(dnbH.pBase - 2 / 3) < 0.01);
+  assert.ok(Math.abs(dnbH.ev) < 0.01);
+  assert.equal(dc1x.refSource, 'Pinnacle');
+  assert.equal(dc1x.threeWay, false);
+});
+
+test('multi-agente: DC (1X/X2) e DNB ajustam contexto, escolhem 1 pick/evento e aprendem por segmento', () => {
+  const now = Date.now();
+  const future = new Date(now + 12 * 36e5).toISOString();
+  const ctx = {
+    evdc: {
+      home: { form: 'WDWWW', avgF: 2.0, avgA: 0.8, stats: { sotF: 5.8, sotA: 2.8, csRate: 50 }, injuryImpact: { score: 0 } },
+      away: { form: 'LLDLL', avgF: 0.8, avgA: 1.9, stats: { sotF: 2.9, sotA: 5.5, csRate: 10 }, injuryImpact: { score: 1.5 } },
+    },
+  };
+  const dc1xAdj = computeContextAdjustment({ sport: 'F', market: 'dc', side: 'dc1x', odd: 1.35, pModel: 0.74, ev: -0.001 }, ctx.evdc);
+  const h2hAdj = computeContextAdjustment({ sport: 'F', market: 'h2h', side: 'home', odd: 1.85, pModel: 0.54, ev: -0.001 }, ctx.evdc);
+  const dnbAdj = computeContextAdjustment({ sport: 'F', market: 'dnb', side: 'home', odd: 1.48, pModel: 0.67, ev: -0.008 }, ctx.evdc);
+  assert.ok(dc1xAdj.delta > 0 && dnbAdj.delta > 0);
+  assert.ok(dc1xAdj.delta < h2hAdj.delta, 'DC deve amortecer o delta direcional');
+  assert.ok(dnbAdj.delta < h2hAdj.delta, 'DNB deve amortecer ligeiramente o delta direcional');
+  assert.equal(dc1xAdj.fundScore, h2hAdj.fundScore, 'fundScore deve refletir o mesmo rawDelta');
+
+  const cands = [
+    { key: 'evdc:dc:dc1x:', eventId: 'evdc', sport: 'F', league: 'EPL', home: 'A', away: 'B', commenceTime: future, threeWay: false, market: 'dc', side: 'dc1x', odd: 1.36, pBase: 0.73, pModel: 0.73, ev: -0.007, refSource: 'Pinnacle', label: 'Dupla Hipótese A ou Empate (1X)' },
+    { key: 'evdc:dnb:home:', eventId: 'evdc', sport: 'F', league: 'EPL', home: 'A', away: 'B', commenceTime: future, threeWay: false, market: 'dnb', side: 'home', odd: 1.52, pBase: 0.66, pModel: 0.66, ev: 0.003, refSource: 'Pinnacle', label: 'DNB A (Empate Anula)' },
+    { key: 'evdc:h2h:home:', eventId: 'evdc', sport: 'F', league: 'EPL', home: 'A', away: 'B', commenceTime: future, threeWay: true, market: 'h2h', side: 'home', odd: 2.05, pBase: 0.49, pModel: 0.49, ev: 0.004, refSource: 'Pinnacle', label: 'Vencedor A' },
+  ];
+  const st = createEmptyAgentsState();
+  const cons = st.agents.find((a) => a.id === 'conservador');
+  const res = selectAgentPicks(cons, cands, new Set(), now, ctx);
+  assert.equal(res.picks.length, 1, 'apenas 1 pick por evento');
+  assert.ok(['dc', 'dnb'].includes(res.picks[0].market));
+
+  // Aprendizagem cria pesos separados para F|dc|... e F|dnb|...
+  const settled = [
+    { ...res.picks[0], market: 'dc', side: 'dc1x', odd: 1.36, stake: 8, pnl: 2.88, status: 'GREEN', settledAt: now },
+    { ...res.picks[0], id: 'p_dnb', market: 'dnb', side: 'home', odd: 1.60, stake: 7, pnl: -7, status: 'RED', settledAt: now },
+  ];
+  reviewAllAgents(st, { picks: settled, tickets: [] }, settled, now);
+  assert.ok(cons.strategy.weights['F|dc|fav'] > 1);
+  assert.ok(cons.strategy.weights['F|dnb|mid'] < 1);
 });

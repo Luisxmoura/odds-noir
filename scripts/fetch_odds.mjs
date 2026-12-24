@@ -153,7 +153,13 @@ function loadSim(simPath) {
 
 const oddTier = (o) => (o < 1.5 ? 'fav' : o < 2.15 ? 'mid' : 'dog');
 function bucketKeysFor(m) {
-  const mk = m.market === 'totals' ? `${m.sport}_totals_${m.side}` : `${m.sport}_h2h`;
+  const mk = m.market === 'totals'
+    ? `${m.sport}_totals_${m.side}`
+    : m.market === 'dc'
+      ? `${m.sport}_dc`
+      : m.market === 'dnb'
+        ? `${m.sport}_dnb`
+        : `${m.sport}_h2h`;
   return [`sp:${m.sport}`, `sm:${mk}`, `od:${oddTier(m.odd)}`];
 }
 
@@ -233,6 +239,16 @@ export function gradeOutcome(leg, hs, as) {
     if (total === line) return 'VOID';
     if (leg.side === 'over') return total > line ? 'GREEN' : 'RED';
     if (leg.side === 'under') return total < line ? 'GREEN' : 'RED';
+  }
+  if (leg.market === 'dc') {
+    if (leg.side === 'dc1x' || leg.side === '1x') return hs >= as ? 'GREEN' : 'RED';
+    if (leg.side === 'dcx2' || leg.side === 'x2') return as >= hs ? 'GREEN' : 'RED';
+    if (leg.side === 'dc12' || leg.side === '12') return hs !== as ? 'GREEN' : 'RED';
+  }
+  if (leg.market === 'dnb') {
+    if (hs === as) return 'VOID';
+    if (leg.side === 'home') return hs > as ? 'GREEN' : 'RED';
+    if (leg.side === 'away') return as > hs ? 'GREEN' : 'RED';
   }
   return null;
 }
@@ -481,13 +497,14 @@ function powerDevig(prices) {
   return prices.map((x) => x ** -k / tot);
 }
 
-function extractCandidateLegs(events, model) {
+export function extractCandidateLegs(events, model) {
   const out = [];
   const now = Date.now();
   for (const g of events) {
     const startMs = Date.parse(g.commence_time);
     if (!Number.isFinite(startMs) || startMs < now + 30 * 60 * 1000) continue;
     const sport = g.sport_key[0] === 's' ? 'F' : g.sport_key[0] === 'b' ? 'B' : 'T';
+    const h2hBySide = {};
     for (const mk of ['h2h', 'totals']) {
       const books = (g.bookmakers || [])
         .map((b) => ({ k: b.key, t: b.title || BOOK_NAMES[b.key] || b.key, o: b.markets?.find((m) => m.key === mk)?.outcomes }))
@@ -546,7 +563,7 @@ function extractCandidateLegs(events, model) {
         }
         const cal = calibrateProb(model, pBase, { sport, market: mk, side, odd: bestPrice });
         const baseConf = pin ? 82 : solo ? 62 : Math.min(76, 44 + 4 * ref.length);
-        out.push({
+        const legObj = {
           key: `${g.id}:${mk}:${side}:${line ?? ''}`,
           eventId: String(g.id),
           sport,
@@ -567,8 +584,66 @@ function extractCandidateLegs(events, model) {
           pModel: +cal.p.toFixed(4),
           ev: +(cal.p * bestPrice - 1).toFixed(4),
           conf: clamp(baseConf + cal.confAdj, 35, 95),
-        });
+        };
+        out.push(legObj);
+        if (mk === 'h2h' && sport === 'F') h2hBySide[side] = legObj;
       });
+    }
+    if (sport === 'F') {
+      const hLeg = h2hBySide.home;
+      const dLeg = h2hBySide.draw;
+      const aLeg = h2hBySide.away;
+      if (hLeg && dLeg && aLeg && hLeg.pBase > 0 && dLeg.pBase > 0 && aLeg.pBase > 0 && hLeg.odd > 1.02 && dLeg.odd > 1.02 && aLeg.odd > 1.02) {
+        const pushSynthetic = (mk, side, label, pRaw, oddRaw, bookmaker) => {
+          const pBase = clamp(pRaw, 0.03, 0.97);
+          const odd = +Number(oddRaw).toFixed(2);
+          const cal = calibrateProb(model, pBase, { sport, market: mk, side, odd });
+          out.push({
+            key: `${g.id}:${mk}:${side}:`,
+            eventId: String(g.id),
+            sport,
+            sportKey: g.sport_key,
+            league: g.sport_title || g.sport_key,
+            home: g.home_team,
+            away: g.away_team,
+            commenceTime: g.commence_time,
+            threeWay: false,
+            market: mk,
+            side,
+            line: null,
+            label,
+            odd,
+            bookmaker,
+            refSource: hLeg.refSource,
+            pBase: +pBase.toFixed(4),
+            pModel: +cal.p.toFixed(4),
+            ev: +(cal.p * odd - 1).toFixed(4),
+            conf: clamp((hLeg.conf - 2) + cal.confAdj, 35, 93),
+          });
+        };
+        const odd1X = 1 / (1 / hLeg.odd + 1 / dLeg.odd);
+        const p1X = hLeg.pBase + dLeg.pBase;
+        if (odd1X >= 1.15 && odd1X <= 4.5 && p1X <= 0.92) {
+          pushSynthetic('dc', 'dc1x', `Dupla Hipótese ${g.home_team} ou Empate (1X)`, p1X, odd1X, 'Mercado EU (1X/X2)');
+        }
+        const oddX2 = 1 / (1 / dLeg.odd + 1 / aLeg.odd);
+        const pX2 = dLeg.pBase + aLeg.pBase;
+        if (oddX2 >= 1.15 && oddX2 <= 4.5 && pX2 <= 0.92) {
+          pushSynthetic('dc', 'dcx2', `Dupla Hipótese Empate ou ${g.away_team} (X2)`, pX2, oddX2, 'Mercado EU (1X/X2)');
+        }
+        if (dLeg.odd > 1.05 && (hLeg.pBase + aLeg.pBase) > 0.05) {
+          const oddDnbH = hLeg.odd * (1 - 1 / dLeg.odd);
+          const pDnbH = hLeg.pBase / (hLeg.pBase + aLeg.pBase);
+          if (oddDnbH >= 1.18 && oddDnbH <= 4.5) {
+            pushSynthetic('dnb', 'home', `DNB ${g.home_team} (Empate Anula)`, pDnbH, oddDnbH, 'Mercado EU (DNB)');
+          }
+          const oddDnbA = aLeg.odd * (1 - 1 / dLeg.odd);
+          const pDnbA = aLeg.pBase / (hLeg.pBase + aLeg.pBase);
+          if (oddDnbA >= 1.18 && oddDnbA <= 4.5) {
+            pushSynthetic('dnb', 'away', `DNB ${g.away_team} (Empate Anula)`, pDnbA, oddDnbA, 'Mercado EU (DNB)');
+          }
+        }
+      }
     }
   }
   return out;

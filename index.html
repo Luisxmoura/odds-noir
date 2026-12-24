@@ -743,6 +743,16 @@ function gradeOutcomeClient(leg, hs, as) {
     if (leg.side === 'over') return total > line ? 'GREEN' : 'RED';
     if (leg.side === 'under') return total < line ? 'GREEN' : 'RED';
   }
+  if (leg.market === 'dc') {
+    if (leg.side === 'dc1x' || leg.side === '1x') return hs >= as ? 'GREEN' : 'RED';
+    if (leg.side === 'dcx2' || leg.side === 'x2') return as >= hs ? 'GREEN' : 'RED';
+    if (leg.side === 'dc12' || leg.side === '12') return hs !== as ? 'GREEN' : 'RED';
+  }
+  if (leg.market === 'dnb') {
+    if (hs === as) return 'VOID';
+    if (leg.side === 'home') return hs > as ? 'GREEN' : 'RED';
+    if (leg.side === 'away') return as > hs ? 'GREEN' : 'RED';
+  }
   return null;
 }
 function findFinishedResultForPick(item) {
@@ -896,17 +906,32 @@ function resetLocalAgentSim() {
   saveLocalAgentSim();
   render();
 }
-const agSegKey = p => `${p.sport}|${p.market === 'totals' ? 'totals' : 'h2h'}|${oddTier(p.odd || 1.8)}`;
+const agSegKey = p => `${p.sport}|${p.market === 'totals' ? 'totals' : p.market === 'dc' ? 'dc' : p.market === 'dnb' ? 'dnb' : 'h2h'}|${oddTier(p.odd || 1.8)}`;
 const agSegLabel = k => {
   const [s, m, t] = String(k || '').split('|');
   const T = { fav: 'favoritos <1.50', mid: 'odds 1.50–2.15', dog: 'underdogs >2.15' };
-  return `${SP[s] || s} · ${m === 'totals' ? 'Totais' : 'Vencedor'} · ${T[t] || t}`;
+  const M = { totals: 'Totais', dc: 'Dupla Hipótese', dnb: 'Empate Anula', h2h: 'Vencedor' };
+  return `${SP[s] || s} · ${M[m] || 'Vencedor'} · ${T[t] || t}`;
 };
+function agentEligibleLegs() {
+  const extraDcDnb = [];
+  for (const arr of Object.values(EXTRA_LEGS)) {
+    for (const l of arr) {
+      if (l.g === 'dc' && (l.side === 'dc1x' || l.side === 'dcx2') && l.o >= 1.15 && l.o <= 4.5 && l.p <= 0.92) {
+        extraDcDnb.push(l);
+      } else if (l.g === 'dnb' && l.o >= 1.18 && l.o <= 4.5) {
+        extraDcDnb.push(l);
+      }
+    }
+  }
+  return [...LEGS, ...extraDcDnb];
+}
 function findMatchingLiveLeg(item) {
   if (!item) return null;
   if (item.legId && findLeg(item.legId)) return findLeg(item.legId);
-  return LEGS.find(l => l.e === item.eventId && l.g === item.market && l.side === item.side && (item.line == null || Math.abs((l.line ?? -999) - (+item.line)) < 0.1))
-    || (item.home && item.away ? LEGS.find(l => norm(EV[l.e]?.[1]) === norm(item.home) && norm(EV[l.e]?.[2]) === norm(item.away) && l.g === item.market && l.side === item.side) : null);
+  const all = agentEligibleLegs();
+  return all.find(l => l.e === item.eventId && l.g === item.market && l.side === item.side && (item.line == null || Math.abs((l.line ?? -999) - (+item.line)) < 0.1))
+    || (item.home && item.away ? all.find(l => norm(EV[l.e]?.[1]) === norm(item.home) && norm(EV[l.e]?.[2]) === norm(item.away) && l.g === item.market && l.side === item.side) : null);
 }
 function pickDailyBetForAgent(ag, existingItems = []) {
   if (!ag || !LEGS.length) return null;
@@ -929,7 +954,8 @@ function pickDailyBetForAgent(ag, existingItems = []) {
     if (ag.id === 'valor') return c.fundScore >= 42;
     return true;
   };
-  let pool = LEGS.filter(l => {
+  const allPool = agentEligibleLegs();
+  let pool = allPool.filter(l => {
     const sp = EV[l.e][0];
     if (!sports.includes(sp)) return false;
     if (IN_PLAY_EVS.has(l.e)) return false;
@@ -942,7 +968,7 @@ function pickDailyBetForAgent(ag, existingItems = []) {
     return true;
   });
   if (!pool.length) {
-    pool = LEGS.filter(l => {
+    pool = allPool.filter(l => {
       if (!sports.includes(EV[l.e][0]) || IN_PLAY_EVS.has(l.e) || pendingEvs.has(l.e)) return false;
       const c = evalLegContext(l);
       if (!meetsFund(c)) return false;
@@ -950,9 +976,9 @@ function pickDailyBetForAgent(ag, existingItems = []) {
     });
   }
   if (!pool.length) {
-    pool = LEGS.filter(l => sports.includes(EV[l.e][0]) && !IN_PLAY_EVS.has(l.e) && !pendingEvs.has(l.e));
+    pool = allPool.filter(l => sports.includes(EV[l.e][0]) && !IN_PLAY_EVS.has(l.e) && !pendingEvs.has(l.e));
   }
-  if (!pool.length) pool = LEGS.filter(l => sports.includes(EV[l.e][0]));
+  if (!pool.length) pool = allPool.filter(l => sports.includes(EV[l.e][0]));
   if (!pool.length) return null;
   pool.sort((a, b) => scoreLeg(b) - scoreLeg(a));
 
@@ -1098,6 +1124,25 @@ function makeSimulatedScore(item, isWin) {
   if (item.side === 'draw') {
     if (isWin) { const g = rInt(0, 2); return `${g} - ${g}`; }
     const g = rInt(0, 2); return Math.random() < 0.5 ? `${g + 1} - ${g}` : `${g} - ${g + 1}`;
+  }
+  if (item.market === 'dc') {
+    if (item.side === 'dc1x' || item.side === '1x') {
+      if (isWin) { const lo = rInt(0, 2), hi = lo + rInt(0, 2); return `${hi} - ${lo}`; }
+      const lo = rInt(0, 1), hi = lo + rInt(1, 2); return `${lo} - ${hi}`;
+    }
+    if (item.side === 'dcx2' || item.side === 'x2') {
+      if (isWin) { const lo = rInt(0, 2), hi = lo + rInt(0, 2); return `${lo} - ${hi}`; }
+      const lo = rInt(0, 1), hi = lo + rInt(1, 2); return `${hi} - ${lo}`;
+    }
+    if (item.side === 'dc12' || item.side === '12') {
+      if (isWin) { const lo = rInt(0, 1), hi = lo + rInt(1, 2); return Math.random() < 0.5 ? `${hi} - ${lo}` : `${lo} - ${hi}`; }
+      const g = rInt(0, 2); return `${g} - ${g}`;
+    }
+  }
+  if (item.market === 'dnb') {
+    const wantHome = item.side === 'away' ? !isWin : isWin;
+    const lo = rInt(0, 1), hi = lo + rInt(1, 2);
+    return wantHome ? `${hi} - ${lo}` : `${lo} - ${hi}`;
   }
   const wantHome = item.side === 'away' ? !isWin : isWin;
   const lo = rInt(0, 1), hi = lo + rInt(1, 2);
@@ -1489,10 +1534,12 @@ function evalLegContext(l){
   h2hRestAdj=clamp(h2hRestAdj,-0.030,0.030);
 
   const mAdj=offAdj+defAdj+homeAdj+h2hRestAdj;
-  const adj=clamp(fAdj+offAdj+defAdj+homeAdj+iAdj+h2hRestAdj,-0.10,0.10);
+  const rawAdj=fAdj+offAdj+defAdj+homeAdj+iAdj+h2hRestAdj;
+  const dirScale=l.g==='dc'?0.72:l.g==='dnb'?0.88:1;
+  const adj=clamp(rawAdj*dirScale,-0.10,0.10);
   const pAdj=clamp(l.p+adj,0.04,0.96);
   const evAdj=pAdj*l.o-1;
-  const fundScore=Math.round(clamp(50+adj*420,10,95));
+  const fundScore=Math.round(clamp(50+clamp(rawAdj,-0.10,0.10)*420,10,95));
   const formNote=reasons.length?`${reasons.slice(0,3).join(' · ')} · Fund. ${fundScore}/100`:((hfStr||afStr)?`Casa ${ptForm(hfStr)||'—'} vs Fora ${ptForm(afStr)||'—'} · Fund. ${fundScore}/100`:null);
   const injurySummary=dir===1?(h.injuryImpact?.summary||null):dir===-1?(a.injuryImpact?.summary||null):null;
   return{ctx,sp,hfStr,afStr,hasAvgs,hF,hA,aF,aA,fAdj,offAdj,defAdj,homeAdj,h2hRestAdj,mAdj,iAdj,adj,pAdj,evAdj,fundScore,backedForm,backedInjScore,hInjScore,aInjScore,hi,ai,hd,ad,reasons,formNote,scouting:{fundScore,delta:+adj.toFixed(4),reasons:reasons.slice(0,4),injurySummary,pillars:{form:+fAdj.toFixed(4),off:+offAdj.toFixed(4),def:+defAdj.toFixed(4),home:+homeAdj.toFixed(4),inj:+iAdj.toFixed(4),h2hRest:+h2hRestAdj.toFixed(4)}}};
@@ -1506,7 +1553,7 @@ function scorePickForAgent(ag, l){
   return (c.evAdj*1.1+fb*1.5+c.pAdj*0.14)*w;
 }
 const oddTier = o => o<1.5?'fav':o<2.15?'mid':'dog';
-const bktKeys = m => [`sp:${m.sport}`,`sm:${m.market=='totals'?m.sport+'_totals_'+(m.side||'over'):m.sport+'_h2h'}`,`od:${oddTier(m.odd)}`];
+const bktKeys = m => [`sp:${m.sport}`,`sm:${m.market=='totals'?m.sport+'_totals_'+(m.side||'over'):m.market=='dc'?m.sport+'_dc':m.market=='dnb'?m.sport+'_dnb':m.sport+'_h2h'}`,`od:${oddTier(m.odd)}`];
 function calibrate(pBase, meta){
   const p0=clamp(pBase,.03,.97),m=serverSim.model;
   if(!m||!(m.settledCount>=100))return{p:p0,delta:0,confAdj:0};
@@ -1560,7 +1607,7 @@ let gen=0,onlyEV=false,noRisk=false,sgm=false;
 function subsets(a,k,f=0,c=[],r=[]){if(c.length==k){r.push(c);return r}for(let i=f;i<a.length;i++){const l=a[i];if(c.some(x=>x.e==l.e&&(!sgm||x.mkt==l.mkt||x.g&&x.g==l.g&&x.e==l.e||x.e[0]=='t'&&x.mkt[0]==l.mkt[0])))continue;subsets(a,k,i+1,[...c,l],r)}return r}
 const P = c => c.reduce((s,l)=>s*l.p,1), O = c => c.reduce((s,l)=>s*l.o,1);
 function five(){
-  const base=LEGS.filter(l=>!IN_PLAY_EVS.has(l.e)&&(!onlyEV||ev(l.p,l.o)>0)&&(!noRisk||!l.flag)),used=new Set;
+  const base=agentEligibleLegs().filter(l=>!IN_PLAY_EVS.has(l.e)&&(!onlyEV||ev(l.p,l.o)>0)&&(!noRisk||!l.flag)),used=new Set;
   const posAll=[...base].filter(l=>ev(l.p,l.o)>0).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
   const posReal=posAll.filter(l=>l.p>=0.30&&l.o<=4.0&&l.refSource!=='Power De-Vig');
   const posFallback=base.filter(l=>l.p>=0.35&&l.o<=3.6&&ev(l.p,l.o)>=-0.025).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
@@ -2394,7 +2441,7 @@ function renderJogos(){
   </div>`;
 
   // 👑 Aposta Ouro (Consenso 3+ Agentes + Fundamento alto)
-  const goldCands = LEGS.filter(l => !IN_PLAY_EVS.has(l.e) && l.p >= 0.30 && l.o <= 4.0).map(l => {
+  const goldCands = agentEligibleLegs().filter(l => !IN_PLAY_EVS.has(l.e) && l.p >= 0.30 && l.o <= 4.0).map(l => {
     const votes = agentVotesForLeg(l);
     const c = evalLegContext(l);
     return { l, votes, c };
@@ -3301,19 +3348,30 @@ function buildDerivedMarkets(e, sp, g, h2hMain, totMain){
   const baseWhy = `${whenShort(g.commence_time)} · Estimativa calibrada ao mercado real`;
 
   if(sp==='F' && pD>0){
-    // Hipótese Dupla & Empate Anula (DNB)
+    // Hipótese Dupla & Empate Anula (DNB) com odds reais replicáveis (dutching a partir do 1X2)
+    const hLegM=h2hMain.find(x=>x.side==='home'), dLegM=h2hMain.find(x=>x.side==='draw'), aLegM=h2hMain.find(x=>x.side==='away');
+    const oH=hLegM?.o, oD=dLegM?.o, oA=aLegM?.o;
+    const baseRef=hLegM?.refSource||'Modelo DC';
+    const dnbRef=hLegM?.refSource||'Modelo DNB';
+    const hasAll=(oH>1.02&&oD>1.02&&oA>1.02);
+    const dutch=(x,y)=>+((1/(1/x+1/y)).toFixed(2));
     const dcs = [
-      ['1X', `Hipótese Dupla ${g.home_team} ou Empate`, pH+pD, 'dc1x'],
-      ['X2', `Hipótese Dupla Empate ou ${g.away_team}`, pD+pA, 'dcx2'],
-      ['12', `Hipótese Dupla Sem Empate`, pH+pA, 'dc12'],
+      ['1X', `Hipótese Dupla ${g.home_team} ou Empate`, pH+pD, 'dc1x', hasAll?dutch(oH,oD):estOdd(pH+pD)],
+      ['X2', `Hipótese Dupla Empate ou ${g.away_team}`, pD+pA, 'dcx2', hasAll?dutch(oD,oA):estOdd(pD+pA)],
+      ['12', `Hipótese Dupla Sem Empate`, pH+pA, 'dc12', hasAll?dutch(oH,oA):estOdd(pH+pA)],
     ];
-    for(const[sh,mkt,p,suf] of dcs){
-      const id=`${e}_${suf}`,o=manual[id]||estOdd(p);
-      addExtraLeg(e,{id,e,g:'dc',side:suf,cat:'🛡️ Hipótese Dupla & DNB',short:sh,mkt,pBase:p,p,aiDelta:0,o,conf:72,derived:true,refSource:'Modelo DC',why:baseWhy});
+    for(const[sh,mkt,p,suf,oddCalc] of dcs){
+      const id=`${e}_${suf}`,o=manual[id]||oddCalc;
+      const cal=calibrate(p,{sport:sp,market:'dc',side:suf,odd:o});
+      addExtraLeg(e,{id,e,g:'dc',side:suf,cat:'🛡️ Hipótese Dupla & DNB',short:sh,mkt,pBase:p,p:cal.p,aiDelta:cal.delta,o,conf:clamp(72+cal.confAdj,35,93),derived:true,refSource:baseRef,bestBook:'Mercado EU (1X/X2)',why:baseWhy});
     }
     const dnbH = pH/(pH+pA), dnbA = pA/(pH+pA);
-    addExtraLeg(e,{id:`${e}_dnbh`,e,g:'dnb',side:'home',cat:'🛡️ Hipótese Dupla & DNB',short:'DNB 1',mkt:`DNB ${g.home_team}`,pBase:dnbH,p:dnbH,aiDelta:0,o:manual[`${e}_dnbh`]||estOdd(dnbH),conf:70,derived:true,refSource:'Modelo DNB',why:baseWhy});
-    addExtraLeg(e,{id:`${e}_dnba`,e,g:'dnb',side:'away',cat:'🛡️ Hipótese Dupla & DNB',short:'DNB 2',mkt:`DNB ${g.away_team}`,pBase:dnbA,p:dnbA,aiDelta:0,o:manual[`${e}_dnba`]||estOdd(dnbA),conf:70,derived:true,refSource:'Modelo DNB',why:baseWhy});
+    const oDnbH = manual[`${e}_dnbh`] || ((hasAll && oD>1.05)?+(oH*(1-1/oD)).toFixed(2):estOdd(dnbH));
+    const oDnbA = manual[`${e}_dnba`] || ((hasAll && oD>1.05)?+(oA*(1-1/oD)).toFixed(2):estOdd(dnbA));
+    const calH = calibrate(dnbH,{sport:sp,market:'dnb',side:'home',odd:oDnbH});
+    const calA = calibrate(dnbA,{sport:sp,market:'dnb',side:'away',odd:oDnbA});
+    addExtraLeg(e,{id:`${e}_dnbh`,e,g:'dnb',side:'home',cat:'🛡️ Hipótese Dupla & DNB',short:'DNB 1',mkt:`DNB ${g.home_team}`,pBase:dnbH,p:calH.p,aiDelta:calH.delta,o:oDnbH,conf:clamp(70+calH.confAdj,35,93),derived:true,refSource:dnbRef,bestBook:'Mercado EU (DNB)',why:baseWhy});
+    addExtraLeg(e,{id:`${e}_dnba`,e,g:'dnb',side:'away',cat:'🛡️ Hipótese Dupla & DNB',short:'DNB 2',mkt:`DNB ${g.away_team}`,pBase:dnbA,p:calA.p,aiDelta:calA.delta,o:oDnbA,conf:clamp(70+calA.confAdj,35,93),derived:true,refSource:dnbRef,bestBook:'Mercado EU (DNB)',why:baseWhy});
 
     // Calibrar lambdas Dixon-Coles ao pOver2.5 e força relativa pH/pA
     const pO25 = totMain.find(x=>x.side==='over' && Math.abs((x.line||0)-2.5)<.2)?.p || 0.5;

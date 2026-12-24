@@ -6,10 +6,10 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const pct = (x) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
 
 export const oddTier = (o) => (o < 1.5 ? 'fav' : o < 2.15 ? 'mid' : 'dog');
-export const segKey = (p) => `${p.sport}|${p.market === 'totals' ? 'totals' : 'h2h'}|${oddTier(p.odd)}`;
+export const segKey = (p) => `${p.sport}|${p.market === 'totals' ? 'totals' : p.market === 'dc' ? 'dc' : p.market === 'dnb' ? 'dnb' : 'h2h'}|${oddTier(p.odd)}`;
 
 const SPORT = { B: 'Basquetebol', F: 'Futebol', T: 'Ténis' };
-const MKT = { h2h: 'Vencedor', totals: 'Totais' };
+const MKT = { h2h: 'Vencedor', totals: 'Totais', dc: 'Dupla Hipótese', dnb: 'Empate Anula' };
 const TIER = { fav: 'favoritos <1.50', mid: 'odds 1.50–2.15', dog: 'underdogs >2.15' };
 export function segLabel(k) {
   const [s, m, t] = k.split('|');
@@ -58,7 +58,7 @@ export const AGENT_PROFILES = [
     name: 'Especialista Futebol',
     icon: '⚽',
     color: '#22c55e',
-    role: 'Foco exclusivo em ligas europeias de futebol (1X2 e Mais/Menos golos).',
+    role: 'Foco exclusivo em ligas europeias de futebol (1X2, Dupla Hipótese 1X/X2, DNB e Mais/Menos golos).',
     baseStrategy: {
       minProb: 0.38,
       minEdge: 0.005,
@@ -264,7 +264,7 @@ export function computeContextAdjustment(candidate, ctx) {
   const as = a.stats || {};
   const sp = candidate.sport;
   const side = candidate.side;
-  const dir = side === 'home' ? 1 : side === 'away' ? -1 : 0;
+  const dir = (side === 'home' || side === 'dc1x' || side === '1x') ? 1 : (side === 'away' || side === 'dcx2' || side === 'x2') ? -1 : 0;
   const reasons = [];
 
   // 1) Forma recente (últimos 5 jogos)
@@ -449,10 +449,12 @@ export function computeContextAdjustment(candidate, ctx) {
   }
   h2hRestDelta = clamp(h2hRestDelta, -0.030, 0.030);
 
-  const delta = clamp(formDelta + offDelta + defDelta + homeDelta + injDelta + h2hRestDelta, -0.10, 0.10);
+  const rawDelta = formDelta + offDelta + defDelta + homeDelta + injDelta + h2hRestDelta;
+  const dirScale = candidate.market === 'dc' ? 0.72 : candidate.market === 'dnb' ? 0.88 : 1;
+  const delta = clamp(rawDelta * dirScale, -0.10, 0.10);
   const pAdj = +clamp(Number(candidate.pModel) + delta, 0.04, 0.96).toFixed(4);
   const evAdj = +(pAdj * Number(candidate.odd) - 1).toFixed(4);
-  const fundScore = Math.round(clamp(50 + delta * 420, 10, 95));
+  const fundScore = Math.round(clamp(50 + clamp(rawDelta, -0.10, 0.10) * 420, 10, 95));
 
   const avgTxtH = h.avgF != null && h.avgA != null ? ` (${h.avgF}-${h.avgA})` : '';
   const avgTxtA = a.avgF != null && a.avgA != null ? ` (${a.avgF}-${a.avgA})` : '';
