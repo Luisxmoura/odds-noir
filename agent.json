@@ -24,7 +24,7 @@
     "minEdge": 0.012,
     "minOdd": 1.45,
     "maxOdd": 3.6,
-    "stakePct": 0.0834,
+    "stakePct": 0.0884,
     "picksPerDay": 4,
     "sports": [
       "B",
@@ -147,7 +147,7 @@
   "journal": [
     {
       "date": "2026-12-24",
-      "at": 1798132631984,
+      "at": 1798152966274,
       "settled": 6,
       "greens": 4,
       "reds": 2,
@@ -165,14 +165,14 @@
         "Brier IA 0.223 vs Mercado 0.223 (2 próprias + 35 observadas)."
       ],
       "changes": [
+        "Stake base 8.3% → 8.8%",
         "Stake base 7.9% → 8.3%",
         "Stake base 7.4% → 7.9%",
         "Basquetebol · Vencedor · odds 1.50–2.15: peso 1.00 → 0.95 ↓ (RED)",
         "🧠 Gradiente IA: +1 aposta(s) própria(s) e +2 observada(s) (shadow)",
         "Stake base 7.0% → 7.4%",
         "Basquetebol · Vencedor · favoritos <1.50: peso 1.00 → 1.04 ↑ (GREEN)",
-        "Basquetebol · Vencedor · underdogs >2.15: peso 1.00 → 1.04 ↑ (GREEN)",
-        "🧠 Gradiente IA: +2 aposta(s) própria(s) e +35 observada(s) (shadow)"
+        "Basquetebol · Vencedor · underdogs >2.15: peso 1.00 → 1.04 ↑ (GREEN)"
       ]
     },
     {
