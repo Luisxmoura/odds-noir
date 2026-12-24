@@ -138,8 +138,289 @@ async function runWorkersAI(systemPrompt, contents, aiBinding) {
   throw lastErr || new Error('Workers AI indisponível.');
 }
 
+const SITE_BASE = 'https://luisxmoura.github.io/odds-noir';
+const EUROLEAGUE_LIVE_URL = 'https://feeds.incrowdsports.com/provider/euroleague-feeds/v2/competitions/E/seasons/E2026/games?limit=400';
+const TG_ESPN_LEAGUES = [
+  { path: 'basketball/nba', sport: 'B', league: 'NBA' },
+  { path: 'soccer/por.1', sport: 'F', league: 'Primeira Liga' },
+  { path: 'soccer/eng.1', sport: 'F', league: 'Premier League' },
+  { path: 'soccer/esp.1', sport: 'F', league: 'La Liga' },
+  { path: 'soccer/ita.1', sport: 'F', league: 'Serie A' },
+  { path: 'soccer/ger.1', sport: 'F', league: 'Bundesliga' },
+  { path: 'soccer/fra.1', sport: 'F', league: 'Ligue 1' },
+];
+
+const escTg = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+const normTg = (s) =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+async function fetchSiteJson(file) {
+  const res = await fetch(`${SITE_BASE}/${file}`, {
+    cf: { cacheTtl: 30 },
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+async function replyTg(chatId, html, token) {
+  const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: String(html || '').slice(0, 3900),
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+  return res.ok;
+}
+
+async function handleTelegramUpdate(request, env) {
+  const token = String(env?.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!token) return json({ error: 'TELEGRAM_BOT_TOKEN não configurado no Worker.' }, 503, '');
+
+  const whSecret = String(env?.TELEGRAM_WEBHOOK_SECRET || '').trim();
+  if (whSecret) {
+    const provided = (request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '').trim();
+    if (!provided || !safeEqual(provided, whSecret)) {
+      return json({ error: 'Webhook secret inválido.' }, 401, '');
+    }
+  }
+
+  let update;
+  try {
+    update = await request.json();
+  } catch {
+    return json({ ok: true }, 200, '');
+  }
+  const msg = update?.message || update?.edited_message;
+  const chatId = String(msg?.chat?.id || '').trim();
+  const rawText = String(msg?.text || '').trim();
+  if (!chatId || !rawText) return json({ ok: true }, 200, '');
+
+  const allowedChat = String(env?.TELEGRAM_CHAT_ID || '').trim();
+  if (allowedChat && !safeEqual(chatId, allowedChat)) {
+    await replyTg(chatId, '🔒 Este bot é privado do proprietário do Prognostik.', token);
+    return json({ ok: true }, 200, '');
+  }
+
+  const cmd = rawText.split(/\s+/)[0].toLowerCase().replace(/@[a-z0-9_]+$/i, '');
+
+  try {
+    if (cmd === '/start' || cmd === '/ajuda' || cmd === '/help') {
+      const help = [
+        '🤖 <b>Prognostik Bot — Comandos</b>',
+        '',
+        '/hoje — Jogos das próximas 24h e picks dos agentes',
+        '/agentes — Banca combinada, ranking, ROI e CLV',
+        '/combinadas — As 5 combinadas guardadas mais recentes',
+        '/aovivo — Jogos a decorrer agora (ESPN + EuroLeague)',
+        '/alertas — Últimos alertas (convicção, fechos, baixas)',
+        '',
+        '💬 Ou escreve qualquer pergunta livre (ex.: <i>"analisa Arsenal"</i>, <i>"lesões Hawks"</i>, <i>"melhor aposta hoje"</i>) para falar com a IA!',
+      ].join('\n');
+      await replyTg(chatId, help, token);
+      return json({ ok: true }, 200, '');
+    }
+
+    if (cmd === '/agentes' || cmd === '/banca') {
+      const agData = await fetchSiteJson('agents.json');
+      const agents = [...(agData?.agents || [])].sort((a, b) => (+b.bankCurrent || 100) - (+a.bankCurrent || 100));
+      if (!agents.length) {
+        await replyTg(chatId, 'Sem dados de agentes disponíveis neste momento.', token);
+        return json({ ok: true }, 200, '');
+      }
+      const totStart = agents.reduce((s, a) => s + (+a.bankStart || 100), 0);
+      const totBank = agents.reduce((s, a) => s + (+a.bankCurrent || 100), 0);
+      const totPnl = totBank - totStart;
+      const lines = [
+        `💼 <b>Banca Combinada:</b> ${totBank.toFixed(2)}€ (${totPnl >= 0 ? '+' : ''}${totPnl.toFixed(2)}€ vs ${totStart.toFixed(0)}€)`,
+        '',
+        ...agents.map((a, i) => {
+          const st = a.stats || {};
+          const pl = (+a.bankCurrent || 100) - (+a.bankStart || 100);
+          const roi = st.staked ? `${st.roi >= 0 ? '+' : ''}${(st.roi * 100).toFixed(1)}%` : '—';
+          const clv = st.clvCount ? ` · CLV ${st.clvAvg >= 0 ? '+' : ''}${(st.clvAvg * 100).toFixed(1)}%` : '';
+          const rng = a.strategy?.mode === 'combos' ? '4€–8€' : '5€–10€';
+          return `${i + 1}. ${a.icon || ''} <b>${escTg(a.name)}</b>: ${(+a.bankCurrent || 100).toFixed(2)}€ (${pl >= 0 ? '+' : ''}${pl.toFixed(2)}€)\n   ${st.greens || 0}G/${st.reds || 0}R · ROI ${roi}${clv} · Gestão ${rng}`;
+        }),
+      ];
+      await replyTg(chatId, lines.join('\n'), token);
+      return json({ ok: true }, 200, '');
+    }
+
+    if (cmd === '/combinadas') {
+      const ch = await fetchSiteJson('combos_history.json');
+      const day = ch?.days?.[0];
+      if (!day?.combos?.length) {
+        await replyTg(chatId, 'Ainda não há combinadas guardadas.', token);
+        return json({ ok: true }, 200, '');
+      }
+      const lines = [`🎯 <b>5 Combinadas Guardadas (${escTg(day.date)})</b>`, ''];
+      for (const c of day.combos) {
+        const ic = c.status === 'GREEN' ? '🟢' : c.status === 'RED' ? '🔴' : c.status === 'VOID' ? '⚪' : '⏳';
+        const legsTxt = (c.legs || []).map((l) => `   • ${escTg(l.label)} (${escTg(l.home)} - ${escTg(l.away)}) @${(+l.odd).toFixed(2)}${l.score ? ` [${escTg(l.score)}]` : ''}`).join('\n');
+        lines.push(`${ic} <b>#${c.idx} ${escTg(c.name)}</b> — Odd @${(+c.odd).toFixed(2)} (prob. ${((+c.pModel || 0) * 100).toFixed(1)}%)\n${legsTxt}`);
+      }
+      await replyTg(chatId, lines.join('\n'), token);
+      return json({ ok: true }, 200, '');
+    }
+
+    if (cmd === '/alertas') {
+      const al = await fetchSiteJson('alerts.json');
+      const list = (al?.alerts || []).slice(0, 5);
+      if (!list.length) {
+        await replyTg(chatId, 'Sem alertas registados neste momento.', token);
+        return json({ ok: true }, 200, '');
+      }
+      const lines = ['🔔 <b>Últimos Alertas Prognostik</b>', '', ...list.map((a) => `<b>${escTg(a.title)}</b>\n${escTg(a.body)}`)];
+      await replyTg(chatId, lines.join('\n\n'), token);
+      return json({ ok: true }, 200, '');
+    }
+
+    if (cmd === '/aovivo') {
+      const liveList = [];
+      const [espnRes, euRes] = await Promise.all([
+        Promise.allSettled(
+          TG_ESPN_LEAGUES.map(async (lg) => {
+            const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${lg.path}/scoreboard`, { signal: AbortSignal.timeout(5000) });
+            if (!r.ok) return [];
+            const d = await r.json();
+            const hits = [];
+            for (const ev of d?.events || []) {
+              const comp = ev?.competitions?.[0];
+              if (comp?.status?.type?.state !== 'in') continue;
+              const cs = comp?.competitors || [];
+              if (cs.length !== 2) continue;
+              const h = cs.find((c) => c.homeAway === 'home') || cs[0];
+              const a = cs.find((c) => c.homeAway === 'away') || cs[1];
+              hits.push(`🔴 <b>${escTg(lg.league)}</b>: ${escTg(h?.team?.shortDisplayName || h?.team?.displayName)} <b>${escTg(h?.score || '0')}-${escTg(a?.score || '0')}</b> ${escTg(a?.team?.shortDisplayName || a?.team?.displayName)} (${escTg(comp?.status?.displayClock || comp?.status?.type?.shortDetail || 'Ao vivo')})`);
+            }
+            return hits;
+          })
+        ),
+        fetch(EUROLEAGUE_LIVE_URL, { signal: AbortSignal.timeout(5000) })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) =>
+            (d?.data || [])
+              .filter((g) => String(g?.status || '').toLowerCase() === 'live')
+              .map((g) => `🔴 <b>EuroLeague</b>: ${escTg(g.home?.name)} <b>${g.home?.score ?? 0}-${g.away?.score ?? 0}</b> ${escTg(g.away?.name)} (${escTg(g.minute || 'Ao vivo')})`)
+          )
+          .catch(() => []),
+      ]);
+      for (const r of espnRes) if (r.status === 'fulfilled') liveList.push(...r.value);
+      liveList.push(...(euRes || []));
+      const out = liveList.length
+        ? `📡 <b>Jogos ao Vivo Agora (${liveList.length})</b>\n\n${liveList.slice(0, 15).join('\n')}`
+        : '📡 Sem jogos a decorrer neste momento nas ligas monitorizadas.';
+      await replyTg(chatId, out, token);
+      return json({ ok: true }, 200, '');
+    }
+
+    if (cmd === '/hoje') {
+      const [odds, sim] = await Promise.all([fetchSiteJson('odds.json'), fetchSiteJson('sim.json')]);
+      const now = Date.now();
+      const next24 = (odds?.events || [])
+        .filter((e) => {
+          const t = Date.parse(e.commence_time || '');
+          return t >= now - 15 * 60 * 1000 && t <= now + 24 * 36e5;
+        })
+        .sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time))
+        .slice(0, 8);
+      const pend = (sim?.picks || []).filter((p) => !p.legacy && p.status === 'PENDING').slice(0, 5);
+      const lines = ['📅 <b>Próximas 24h &amp; Apostas dos Agentes</b>', ''];
+      if (pend.length) {
+        lines.push('<b>🤖 Picks pendentes dos agentes:</b>');
+        for (const p of pend) {
+          const fTxt = p.fundScore != null ? ` · Fund. ${p.fundScore}` : '';
+          lines.push(`• ${escTg(p.label)} (${escTg(p.home)} - ${escTg(p.away)}) @${(+p.odd).toFixed(2)} · Stake ${(+p.stake).toFixed(2)}€${fTxt}`);
+        }
+        lines.push('');
+      }
+      if (next24.length) {
+        lines.push('<b>🏟️ Jogos nas próximas 24h:</b>');
+        for (const e of next24) {
+          const hh = new Date(e.commence_time).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
+          lines.push(`• ${hh} · ${escTg(e.sport_title)}: ${escTg(e.home_team)} - ${escTg(e.away_team)}`);
+        }
+      } else {
+        lines.push('Sem jogos agendados nas próximas 24h.');
+      }
+      await replyTg(chatId, lines.join('\n'), token);
+      return json({ ok: true }, 200, '');
+    }
+
+    // Pergunta livre -> Consultor IA (Workers AI / Gemini) com dados reais + 7 pilares
+    const [odds, ctxData, agData, sim] = await Promise.all([
+      fetchSiteJson('odds.json'),
+      fetchSiteJson('context.json'),
+      fetchSiteJson('agents.json'),
+      fetchSiteJson('sim.json'),
+    ]);
+    const qNorm = normTg(rawText);
+    const qTokens = qNorm.split(' ').filter((w) => w.length >= 4);
+    const allEvs = odds?.events || [];
+    const matched = allEvs
+      .filter((e) => {
+        const hay = normTg(`${e.home_team} ${e.away_team} ${e.sport_title}`);
+        return qTokens.some((t) => hay.includes(t));
+      })
+      .slice(0, 2)
+      .map((e) => {
+        const h2hBook = e.bookmakers?.[0]?.markets?.find((m) => m.key === 'h2h')?.outcomes || [];
+        return {
+          jogo: `${e.home_team} - ${e.away_team}`,
+          liga: e.sport_title,
+          data: e.commence_time,
+          odds: h2hBook.map((o) => `${o.name} @${o.price}`),
+          contexto: ctxData?.matches?.[String(e.id)] || null,
+        };
+      });
+    const agSummary = (agData?.agents || []).map((a) => ({
+      nome: a.name,
+      banca: a.bankCurrent,
+      G: a.stats?.greens || 0,
+      R: a.stats?.reds || 0,
+    }));
+    const pendPicks = (sim?.picks || [])
+      .filter((p) => !p.legacy && p.status === 'PENDING')
+      .slice(0, 5)
+      .map((p) => ({ ag: p.agentId, jogo: `${p.home} - ${p.away}`, pick: p.label, odd: p.odd, stake: p.stake, fund: p.fundScore }));
+
+    const sys = `És o Bot Telegram do Prognostik. Responde sempre em português europeu, conciso (máx. 12 linhas), direto e usando APENAS os dados reais fornecidos. Não recomendes underdogs extremos (@8+). Menciona estatísticas reais (remates à baliza, FG%/3P%, defesa, baixas críticas, H2H, descanso/B2B) se existirem.\nDados: ${JSON.stringify({ jogosRelevantes: matched, agentes: agSummary, picksPendentes: pendPicks })}`;
+    const contents = [{ role: 'user', parts: [{ text: rawText }] }];
+    const aiRes = env?.GEMINI_API_KEY
+      ? await runGemini(sys, contents, env.GEMINI_API_KEY)
+      : await runWorkersAI(sys, contents, env.AI);
+    const formatted = escTg(aiRes.text).replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+    await replyTg(chatId, formatted, token);
+  } catch (e) {
+    await replyTg(chatId, `⚠️ Erro temporário ao processar pedido: ${escTg(e?.message || 'desconhecido')}`, token);
+  }
+  return json({ ok: true }, 200, '');
+}
+
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/telegram' && request.method === 'POST') {
+      return handleTelegramUpdate(request, env);
+    }
+
     const origin = request.headers.get('Origin') || '';
     const allowed = isAllowedOrigin(origin);
 
