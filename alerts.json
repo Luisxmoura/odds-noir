@@ -1,6 +1,94 @@
 {
-  "updatedAt": 1798125342701,
+  "updatedAt": 1798128222666,
   "alerts": [
+    {
+      "id": "conv_sim_conservador_1798128222555_9l4j",
+      "type": "conviction",
+      "at": 1798128222665,
+      "title": "🛡️ O Conservador: Dupla Hipótese Everton ou Empate (1X)",
+      "body": "Everton - Sunderland @1.26 · Stake 10.00€ · Fund. 92/100 · Remates à baliza: 4 vs 3.3/j",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_conservador_1798128222555_06r0",
+      "type": "conviction",
+      "at": 1798128222665,
+      "title": "🛡️ O Conservador: Vencedor Los Angeles Lakers",
+      "body": "Los Angeles Lakers - Philadelphia 76ers @1.67 · Stake 10.00€ · Fund. 92/100 · Forma U5: VVVVD vs DDVDD",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_conservador_1798128222555_9hct",
+      "type": "conviction",
+      "at": 1798128222665,
+      "title": "🛡️ O Conservador: Dupla Hipótese Bolton Wanderers ou Empate (1X)",
+      "body": "Bolton Wanderers - Burnley @1.46 · Stake 10.00€ · Fund. 92/100 · Forma U5: DVVVV vs EDEEV",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_valor_1798128222555_qop6",
+      "type": "conviction",
+      "at": 1798128222665,
+      "title": "💎 Caçador de Valor: Vencedor Bolton Wanderers",
+      "body": "Bolton Wanderers - Burnley @2.38 · Stake 10.00€ · Fund. 90/100 · Forma U5: DVVVV vs EDEEV",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_valor_1798128222555_6lak",
+      "type": "conviction",
+      "at": 1798128222665,
+      "title": "💎 Caçador de Valor: Vencedor Derby County",
+      "body": "Preston North End - Derby County @3.05 · Stake 10.00€ · Fund. 82/100 · Forma U5: EDDEE vs EVVEE",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_valor_1798128222555_4k92",
+      "type": "conviction",
+      "at": 1798128222665,
+      "title": "💎 Caçador de Valor: Vencedor Birmingham City",
+      "body": "Blackburn Rovers - Birmingham City @2.18 · Stake 10.00€ · Fund. 83/100 · Remates à baliza: 4 vs 4.3/j",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "set_sim_1798032803479_1ox7y_RED",
+      "type": "settled",
+      "at": 1798128222665,
+      "title": "🔴 RED (-1.00€) — 💎 Caçador de Valor",
+      "body": "Vencedor Golden State Warriors (Los Angeles Clippers - Golden State Warriors) · 🏁 114 - 109 · Banca 100.77€",
+      "badge": "🔴 RED"
+    },
+    {
+      "id": "set_tk_1798032803479_RED",
+      "type": "settled",
+      "at": 1798128222665,
+      "title": "🔴 RED (-1.00€) — 🎯 Estrategista Combinadas",
+      "body": "Dupla do Agente · Banca 99.00€",
+      "badge": "🔴 RED"
+    },
+    {
+      "id": "inj_a6555e8b7252dfb32f1817fc8c59ad83_away_de'aaron_fox",
+      "type": "injury",
+      "at": 1798128222665,
+      "title": "🚑 Baixa crítica: San Antonio Spurs",
+      "body": "De'Aaron Fox (12.7 pts · 30 min) — Out para New York Knicks - San Antonio Spurs",
+      "badge": "🚑 Baixa crítica"
+    },
+    {
+      "id": "inj_dfd908bad3a3bfcae9e08bf128273b18_away_lebron_james",
+      "type": "injury",
+      "at": 1798128222665,
+      "title": "🚑 Baixa crítica: Philadelphia 76ers",
+      "body": "LeBron James (17.8 pts · 33 min) — Out para Los Angeles Lakers - Philadelphia 76ers",
+      "badge": "🚑 Baixa crítica"
+    },
+    {
+      "id": "inj_2b7218aa25cf98318a40e6f2469a5c5d_away_ajay_mitchell",
+      "type": "injury",
+      "at": 1798128222665,
+      "title": "🚑 Baixa crítica: Oklahoma City Thunder",
+      "body": "Ajay Mitchell (17.2 pts · 29 min) — Out para Minnesota Timberwolves - Oklahoma City Thunder",
+      "badge": "🚑 Baixa crítica"
+    },
     {
       "id": "inj_27f9cdb61e3a6efa81053e42f017fbf4_home_jalen_johnson",
       "type": "injury",
