@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs, sgTeamMatch, sortLastFiveNewest, normalizeMatchScore, classifySoccerInjury, summarizeInjuryImpact, computeSeasonSplitsFromSchedule, extractStandingsEntries } from './fetch_odds.mjs';
+import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs, sgTeamMatch, sortLastFiveNewest, normalizeMatchScore, classifySoccerInjury, summarizeInjuryImpact, computeSeasonSplitsFromSchedule, extractStandingsEntries, ESPN_MAP } from './fetch_odds.mjs';
 import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake, computeAgentMerit } from './agents.mjs';
 import { buildAlertMessages, sendTelegramAlert } from './notify_telegram.mjs';
 
@@ -430,4 +430,9 @@ test('splits reais da época inteira (schedule) e standings ESPN', () => {
   assert.equal(rows[0].team, 'Arsenal');
   assert.equal(rows[0].pts, 37);
   assert.equal(rows[0].overall, '11-4-1');
+});
+
+test('ESPN_MAP cobre Champions League e Europa League', () => {
+  assert.deepEqual(ESPN_MAP.soccer_uefa_champs_league, ['soccer/uefa.champions']);
+  assert.deepEqual(ESPN_MAP.soccer_uefa_europa_league, ['soccer/uefa.europa']);
 });

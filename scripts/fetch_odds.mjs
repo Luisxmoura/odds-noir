@@ -30,8 +30,9 @@ const PRIMARY_SOCCER_LEAGUES = [
   'soccer_netherlands_eredivisie',
 ];
 const FALLBACK_SOCCER_LEAGUES = ['soccer_uefa_champs_league'];
+const UEFA_EUROPEAN_LEAGUES = ['soccer_uefa_champs_league', 'soccer_uefa_europa_league'];
 
-const ESPN_MAP = {
+export const ESPN_MAP = {
   basketball_nba: ['basketball/nba'],
   soccer_portugal_primeira_liga: ['soccer/por.1'],
   soccer_epl: ['soccer/eng.1'],
@@ -43,6 +44,7 @@ const ESPN_MAP = {
   soccer_france_ligue_one: ['soccer/fra.1'],
   soccer_netherlands_eredivisie: ['soccer/ned.1'],
   soccer_uefa_champs_league: ['soccer/uefa.champions'],
+  soccer_uefa_europa_league: ['soccer/uefa.europa'],
 };
 
 const SPORTSGAMBLER_MAP = {
@@ -55,6 +57,8 @@ const SPORTSGAMBLER_MAP = {
   soccer_netherlands_eredivisie: 'https://www.sportsgambler.com/injuries/football/netherlands-eredivisie/',
   soccer_portugal_primeira_liga: 'https://www.sportsgambler.com/injuries/football/portugal-primeira-liga/',
   soccer_belgium_first_div: 'https://www.sportsgambler.com/injuries/football/belgium-first-division-a/',
+  soccer_uefa_champs_league: 'https://www.sportsgambler.com/injuries/football/uefa-champions-league/',
+  soccer_uefa_europa_league: 'https://www.sportsgambler.com/injuries/football/uefa-europa-league/',
 };
 
 const BOOK_NAMES = {
@@ -815,11 +819,14 @@ async function fetchOdds(existingEvents = []) {
   const skipSoccerFetch = !FORCE_ALL && new Date(now).getUTCDate() % 2 === 1 && keptSoccer.length >= 25;
 
   const events = [];
+  const pulledKeys = new Set();
   let attempted = 0;
   let failed = 0;
   let soccerCount = 0;
   let tennisCount = 0;
   const pull = async (k, days) => {
+    if (pulledKeys.has(k)) return;
+    pulledKeys.add(k);
     attempted++;
     try {
       // NBA: h2h,spreads,totals (3 créditos). Futebol e EuroLeague: h2h,totals (2 créditos — DC/DNB/BTTS calculados no site).
@@ -847,8 +854,22 @@ async function fetchOdds(existingEvents = []) {
     console.log(`[POUPANÇA] Mantidos ${keptSoccer.length} jogos de futebol válidos (0 créditos API; próxima atualização completa amanhã ou via --force-all).`);
   } else {
     for (const k of soccer) await pull(k, 10);
+    // Champions League & Europa League: verifica primeiro /events (0 créditos!) para só gastar se houver jogos europeus em 4 dias
+    for (const k of UEFA_EUROPEAN_LEAGUES.filter((x) => active.includes(x))) {
+      try {
+        const upEv = await apiGet(`/${encodeURIComponent(k)}/events`, { commenceTimeTo: isoWindow(4) });
+        if (Array.isArray(upEv) && upEv.length > 0) {
+          console.log(`[UEFA] ${k}: ${upEv.length} jogos nos próximos 4d — a recolher odds.`);
+          await pull(k, 7);
+        } else {
+          console.log(`[UEFA] ${k}: sem jogos nos próximos 4d (0 créditos gastos).`);
+        }
+      } catch (err) {
+        console.warn(`[UEFA] falha ao verificar ${k}: ${redact(err.message || err)}`);
+      }
+    }
     if (soccerCount < 10)
-      for (const k of FALLBACK_SOCCER_LEAGUES.filter((x) => active.includes(x))) {
+      for (const k of FALLBACK_SOCCER_LEAGUES.filter((x) => active.includes(x) && !pulledKeys.has(x))) {
         if (soccerCount >= 15) break;
         await pull(k, 10);
       }
