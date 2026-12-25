@@ -10,13 +10,13 @@
     "greens": 2,
     "reds": 1,
     "voids": 0,
-    "pending": 4,
+    "pending": 8,
     "staked": 3,
     "pnl": 0.77,
     "roi": 0.2567,
     "winRate": 0.6667,
-    "clvAvg": -0.0075,
-    "clvCount": 7,
+    "clvAvg": -0.0048,
+    "clvCount": 11,
     "clvBeatRate": 0
   },
   "strategy": {
@@ -153,7 +153,7 @@
   "journal": [
     {
       "date": "2026-12-25",
-      "at": 1798207774353,
+      "at": 1798215113152,
       "settled": 0,
       "greens": 0,
       "reds": 0,
@@ -163,7 +163,7 @@
       "lessons": [
         "3/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
         "Brier IA 0.232 vs Mercado 0.232 (3 próprias + 37 observadas).",
-        "CLV médio: -0.8% em 7 apostas (0% acima do fecho).",
+        "CLV médio: -0.5% em 11 apostas (0% acima do fecho).",
         "Banca em lucro (+25.7% ROI): stake aumentada para maximizar retorno."
       ],
       "changes": [

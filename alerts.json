@@ -1,6 +1,54 @@
 {
-  "updatedAt": 1798207774368,
+  "updatedAt": 1798215113154,
   "alerts": [
+    {
+      "id": "conv_sim_conservador_1798215113032_d94h",
+      "type": "conviction",
+      "at": 1798215113153,
+      "title": "🛡️ O Conservador: Dupla Hipótese West Ham United ou Empate (1X)",
+      "body": "West Ham United - Norwich City @1.25 · Stake 10.00€ · Fund. 92/100 · Remates à baliza: 4.7 vs 4/j",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_conservador_1798215113032_355n",
+      "type": "conviction",
+      "at": 1798215113153,
+      "title": "🛡️ O Conservador: DNB Wolverhampton Wanderers (Empate Anula)",
+      "body": "Wolverhampton Wanderers - Swansea City @1.24 · Stake 10.00€ · Fund. 87/100 · Remates à baliza: 4.7 vs 4.7/j",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_conservador_1798215113032_m6h7",
+      "type": "conviction",
+      "at": 1798215113153,
+      "title": "🛡️ O Conservador: Vencedor Arsenal",
+      "body": "Crystal Palace - Arsenal @1.48 · Stake 10.00€ · Fund. 92/100 · Remates à baliza: 4.3 vs 5.7/j",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_valor_1798215113032_2q10",
+      "type": "conviction",
+      "at": 1798215113153,
+      "title": "💎 Caçador de Valor: Vencedor SV Zulte-Waregem",
+      "body": "KV Mechelen - SV Zulte-Waregem @2.41 · Stake 10.00€ · Fund. 92/100 · Forma U5: EDDDD vs EVVED",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_valor_1798215113032_etn1",
+      "type": "conviction",
+      "at": 1798215113153,
+      "title": "💎 Caçador de Valor: DNB Nottingham Forest (Empate Anula)",
+      "body": "Manchester United - Nottingham Forest @2.75 · Stake 10.00€ · Fund. 88/100 · Forma U5: DDEVD vs VEEEV",
+      "badge": "🔥 Alta convicção"
+    },
+    {
+      "id": "conv_sim_valor_1798215113032_n3wk",
+      "type": "conviction",
+      "at": 1798215113153,
+      "title": "💎 Caçador de Valor: Vencedor Arsenal",
+      "body": "Crystal Palace - Arsenal @1.48 · Stake 10.00€ · Fund. 92/100 · Remates à baliza: 4.3 vs 5.7/j",
+      "badge": "🔥 Alta convicção"
+    },
     {
       "id": "inj_dfd908bad3a3bfcae9e08bf128273b18_home_luka_doncic",
       "type": "injury",
