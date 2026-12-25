@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs, sgTeamMatch, sortLastFiveNewest, normalizeMatchScore, classifySoccerInjury, summarizeInjuryImpact } from './fetch_odds.mjs';
+import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs, sgTeamMatch, sortLastFiveNewest, normalizeMatchScore, classifySoccerInjury, summarizeInjuryImpact, computeSeasonSplitsFromSchedule, extractStandingsEntries } from './fetch_odds.mjs';
 import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake, computeAgentMerit } from './agents.mjs';
 import { buildAlertMessages, sendTelegramAlert } from './notify_telegram.mjs';
 
@@ -412,4 +412,22 @@ test('contexto futebol: sgTeamMatch sem colisões, ordem mais recente, score de 
   reviewAllAgents(st, { picks: [], tickets: [] }, [], now + 60000);
   const dynCnt = ag.journal[0].lessons.filter((l) => /apostas resolvidas nos últimos 30 dias/i.test(l)).length;
   assert.equal(dynCnt, 1, 'não deve duplicar linhas dinâmicas no mesmo dia');
+});
+
+test('splits reais da época inteira (schedule) e standings ESPN', () => {
+  const sched = {
+    events: [
+      { competitions: [{ status: { type: { completed: true } }, competitors: [{ id: '1', homeAway: 'home', score: { value: 2 } }, { id: '2', homeAway: 'away', score: { value: 0 } }] }] },
+      { competitions: [{ status: { type: { completed: true } }, competitors: [{ id: '1', homeAway: 'home', score: { value: 1 } }, { id: '3', homeAway: 'away', score: { value: 1 } }] }] },
+      { competitions: [{ status: { type: { completed: true } }, competitors: [{ id: '1', homeAway: 'away', score: { value: 3 } }, { id: '4', homeAway: 'home', score: { value: 1 } }] }] },
+      { competitions: [{ status: { type: { completed: true } }, competitors: [{ id: '1', homeAway: 'away', score: { value: 0 } }, { id: '5', homeAway: 'home', score: { value: 2 } }] }] },
+    ],
+  };
+  assert.deepEqual(computeSeasonSplitsFromSchedule(sched, '1'), { homeSplit: '1-1-0', awaySplit: '1-0-1' });
+  const rows = extractStandingsEntries({
+    children: [{ standings: { entries: [{ team: { displayName: 'Arsenal' }, stats: [{ name: 'rank', value: 1 }, { name: 'points', value: 37 }, { name: 'wins', value: 11 }, { name: 'ties', value: 4 }, { name: 'losses', value: 1 }, { name: 'overall', displayValue: '11-4-1' }] }] } }],
+  }, false);
+  assert.equal(rows[0].team, 'Arsenal');
+  assert.equal(rows[0].pts, 37);
+  assert.equal(rows[0].overall, '11-4-1');
 });

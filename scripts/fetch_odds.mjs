@@ -1525,6 +1525,112 @@ function extractH2hFromSummary(sum, homeTeam, awayTeam) {
   };
 }
 
+export function extractStandingsEntries(data, isNba = false) {
+  const groups = Array.isArray(data?.children) && data.children.length ? data.children : [data];
+  const rows = [];
+  for (const grp of groups) {
+    const entries = grp?.standings?.entries || [];
+    for (const e of entries) {
+      const st = Object.fromEntries((e?.stats || []).map((s) => [s.name, s]));
+      const num = (k) => {
+        const v = Number(st[k]?.value ?? st[k]?.displayValue);
+        return Number.isFinite(v) ? v : null;
+      };
+      const disp = (k) => st[k]?.displayValue || null;
+      const team = e?.team?.displayName || e?.team?.shortDisplayName || '';
+      if (!team) continue;
+      const logo = e?.team?.logos?.[0]?.href || e?.team?.logo || null;
+      const w = num('wins');
+      const l = num('losses');
+      const d = isNba ? null : (num('ties') ?? 0);
+      const gp = num('gamesPlayed') ?? (w != null && l != null ? w + l + (d || 0) : null);
+      rows.push({
+        conf: isNba ? (grp?.abbreviation || grp?.name || null) : null,
+        rank: num('rank') ?? num('playoffSeed'),
+        team,
+        logo,
+        gp,
+        w,
+        d,
+        l,
+        gf: num('pointsFor'),
+        ga: num('pointsAgainst'),
+        gd: disp('pointDifferential'),
+        pts: isNba ? null : num('points'),
+        overall: disp('overall'),
+        homeSplit: isNba ? disp('Home') : null,
+        awaySplit: isNba ? disp('Road') : null,
+      });
+    }
+  }
+  rows.sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999) || (b.pts ?? 0) - (a.pts ?? 0));
+  return rows;
+}
+
+export function computeSeasonSplitsFromSchedule(schedData, teamId, teamName = '') {
+  let hw = 0, hd = 0, hl = 0, aw = 0, ad = 0, al = 0;
+  for (const ev of schedData?.events || []) {
+    const comp = ev?.competitions?.[0];
+    if (!comp?.status?.type?.completed) continue;
+    const cs = comp.competitors || [];
+    const me = cs.find((c) => (teamId && String(c?.id || c?.team?.id || '') === String(teamId)) || (teamName && sgTeamMatch(c?.team?.displayName || '', teamName)));
+    const op = cs.find((c) => c !== me);
+    if (!me || !op) continue;
+    const ms = Number(me.score?.value ?? me.score);
+    const os = Number(op.score?.value ?? op.score);
+    if (!Number.isFinite(ms) || !Number.isFinite(os)) continue;
+    if (me.homeAway === 'home') {
+      if (ms > os) hw++; else if (ms < os) hl++; else hd++;
+    } else {
+      if (ms > os) aw++; else if (ms < os) al++; else ad++;
+    }
+  }
+  return {
+    homeSplit: hw + hd + hl > 0 ? `${hw}-${hd}-${hl}` : null,
+    awaySplit: aw + ad + al > 0 ? `${aw}-${ad}-${al}` : null,
+  };
+}
+
+async function fetchEspnStandings(sportKeyPaths) {
+  const out = {};
+  await Promise.all(
+    [...sportKeyPaths.entries()].map(async ([sportKey, espnPath]) => {
+      try {
+        const res = await fetch(`https://site.api.espn.com/apis/v2/sports/${espnPath}/standings`, {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const rows = extractStandingsEntries(data, sportKey === 'basketball_nba');
+        if (rows.length) {
+          out[sportKey] = {
+            league: data?.name || sportKey,
+            rows,
+          };
+        }
+      } catch {}
+    })
+  );
+  console.log(`[TABELAS] ESPN standings carregadas: ${Object.keys(out).length}/${sportKeyPaths.size} ligas.`);
+  return out;
+}
+
+async function fetchSoccerSeasonSplits(espnPath, teamId, teamName) {
+  if (!espnPath || !teamId) return null;
+  try {
+    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${espnPath}/teams/${teamId}/schedule`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(5500),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return computeSeasonSplitsFromSchedule(data, teamId, teamName);
+  } catch {
+    return null;
+  }
+}
+
 function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
   const isNba = Boolean(extra.isNba);
   const recs = Array.isArray(comp?.records) ? comp.records : [];
@@ -1571,8 +1677,9 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
     // Derivar sempre dos mesmos jogos exibidos em recentGames (mais recente à esquerda = topo da lista)
     form = recentGames.map((g) => g.res).filter((r) => /[WDL]/.test(r)).join('') || null;
   }
-  const computedSplit = splitRec || (splW + splD + splL >= 2 ? (isNba ? `${splW}-${splL}` : `${splW}-${splD}-${splL}`) : null);
-  const splitIsU5 = !splitRec && Boolean(computedSplit);
+  const standingRow = extra.standingRow || null;
+  const computedSplit = extra.seasonSplit || splitRec || (splW + splD + splL >= 2 ? (isNba ? `${splW}-${splL}` : `${splW}-${splD}-${splL}`) : null);
+  const splitIsU5 = !extra.seasonSplit && !splitRec && Boolean(computedSplit);
 
   const leaders = extractTeamLeaders(sum, teamName);
   const leaderNames = new Set(leaders.map((l) => normName(l.name)));
@@ -1661,11 +1768,13 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
   const restDates = (l5?.events || []).map((x) => x?.gameDate).filter(Boolean);
   const restInfo = computeRestInfo(restDates, extra.kickoffMs, isNba);
 
-  const logo = comp?.team?.logo || comp?.team?.logos?.[0]?.href || null;
+  const logo = comp?.team?.logo || comp?.team?.logos?.[0]?.href || standingRow?.logo || null;
   return {
     logo,
-    record: overall,
-    rank: standing.rank,
+    record: standingRow?.overall || overall,
+    rank: standingRow?.rank ?? standing.rank,
+    pts: standingRow?.pts ?? null,
+    gd: standingRow?.gd ?? null,
     splitRec: computedSplit,
     splitIsU5,
     form,
@@ -1772,10 +1881,15 @@ async function fetchMatchContext(events) {
   const soccerKeys = capped.filter((m) => m.ev.sport_key.startsWith('soccer_')).map((m) => m.ev.sport_key);
   const hasNba = capped.some((m) => m.ev.sport_key === 'basketball_nba');
   const hasEpl = capped.some((m) => m.ev.sport_key === 'soccer_epl');
-  const [sgByLeague, fplEplList, nbaPlayerMap] = await Promise.all([
+  const sportKeyPaths = new Map();
+  for (const m of capped) {
+    if (!sportKeyPaths.has(m.ev.sport_key)) sportKeyPaths.set(m.ev.sport_key, m.hit.espnPath);
+  }
+  const [sgByLeague, fplEplList, nbaPlayerMap, standings] = await Promise.all([
     fetchSportsGamblerInjuries(soccerKeys),
     hasEpl ? fetchFplEplInjuries() : Promise.resolve([]),
     hasNba ? fetchNbaPlayerStatsMap() : Promise.resolve(new Map()),
+    fetchEspnStandings(sportKeyPaths),
   ]);
 
   // 1) Buscar resumos de jogos futuros (1 por jogo)
@@ -1798,8 +1912,9 @@ async function fetchMatchContext(events) {
     );
   }
 
-  // 2) Recolher estatísticas profundas da NBA por teamId (em cache) e últimos 3 jogos de futebol (em cache)
+  // 2) Recolher estatísticas profundas da NBA por teamId (em cache), splits reais da época de futebol e últimos 3 jogos
   const nbaTeamIds = new Set();
+  const soccerSplitJobs = new Map();
   const pastSoccerJobs = new Map();
   for (const { ev, hit, swapped, sum } of rawSums) {
     const hComp = swapped ? hit.awayComp : hit.homeComp;
@@ -1807,14 +1922,30 @@ async function fetchMatchContext(events) {
     if (ev.sport_key === 'basketball_nba') {
       if (hComp?.team?.id) nbaTeamIds.add(String(hComp.team.id));
       if (aComp?.team?.id) nbaTeamIds.add(String(aComp.team.id));
-    } else if (ev.sport_key.startsWith('soccer_') && Array.isArray(sum?.lastFiveGames)) {
-      for (const grp of sum.lastFiveGames) {
-        for (const pe of sortLastFiveNewest(grp?.events).slice(0, 3)) {
-          if (pe?.id) pastSoccerJobs.set(`${hit.espnPath}:${pe.id}`, { path: hit.espnPath, id: String(pe.id) });
+    } else if (ev.sport_key.startsWith('soccer_')) {
+      if (hComp?.team?.id) soccerSplitJobs.set(`${hit.espnPath}:${hComp.team.id}`, { path: hit.espnPath, id: String(hComp.team.id), name: ev.home_team });
+      if (aComp?.team?.id) soccerSplitJobs.set(`${hit.espnPath}:${aComp.team.id}`, { path: hit.espnPath, id: String(aComp.team.id), name: ev.away_team });
+      if (Array.isArray(sum?.lastFiveGames)) {
+        for (const grp of sum.lastFiveGames) {
+          for (const pe of sortLastFiveNewest(grp?.events).slice(0, 3)) {
+            if (pe?.id) pastSoccerJobs.set(`${hit.espnPath}:${pe.id}`, { path: hit.espnPath, id: String(pe.id) });
+          }
         }
       }
     }
   }
+
+  const soccerSplitsCache = new Map();
+  const spJobs = [...soccerSplitJobs.values()];
+  for (let i = 0; i < spJobs.length; i += 12) {
+    await Promise.all(
+      spJobs.slice(i, i + 12).map(async ({ path, id, name }) => {
+        const sp = await fetchSoccerSeasonSplits(path, id, name);
+        if (sp) soccerSplitsCache.set(`${path}:${id}`, sp);
+      })
+    );
+  }
+  console.log(`[SPLITS] Casa/Fora real da época (futebol): ${soccerSplitsCache.size}/${spJobs.length} equipas.`);
 
   const nbaStatsCache = new Map();
   const nIds = [...nbaTeamIds];
@@ -1923,6 +2054,14 @@ async function fetchMatchContext(events) {
         ? 'ESPN + FPL + Boletim Médico'
         : (sgHome || sgAway ? 'ESPN + Boletim Médico' : 'ESPN');
 
+    const stRows = standings[ev.sport_key]?.rows || [];
+    const hRow = stRows.find((r) => sgTeamMatch(r.team, ev.home_team)) || null;
+    const aRow = stRows.find((r) => sgTeamMatch(r.team, ev.away_team)) || null;
+    const hSplits = !isNba ? soccerSplitsCache.get(`${hit.espnPath}:${homeComp?.team?.id || ''}`) : null;
+    const aSplits = !isNba ? soccerSplitsCache.get(`${hit.espnPath}:${awayComp?.team?.id || ''}`) : null;
+    const hSeasonSplit = isNba ? (hRow?.homeSplit || null) : (hSplits?.homeSplit || null);
+    const aSeasonSplit = isNba ? (aRow?.awaySplit || null) : (aSplits?.awaySplit || null);
+
     matches[String(ev.id)] = {
       venue,
       referee,
@@ -1938,6 +2077,8 @@ async function fetchMatchContext(events) {
         startersMatch: hSoc.startersMatch,
         sgTeam: sgHome,
         fplTeam: fplHome,
+        standingRow: hRow,
+        seasonSplit: hSeasonSplit,
       }),
       away: parseEspnTeamStats(awayComp, sum, ev.away_team, false, {
         isNba,
@@ -1949,12 +2090,14 @@ async function fetchMatchContext(events) {
         startersMatch: aSoc.startersMatch,
         sgTeam: sgAway,
         fplTeam: fplAway,
+        standingRow: aRow,
+        seasonSplit: aSeasonSplit,
       }),
     };
   }
   const euMatches = await fetchEuroleagueContext(events);
   Object.assign(matches, euMatches);
-  return { at: Date.now(), matches };
+  return { at: Date.now(), matches, standings };
 }
 
 // Todas as seleções analisadas: é com estas que o modelo aprende. close = última odd vista antes do jogo.

@@ -226,6 +226,8 @@ async function handleTelegramUpdate(request, env) {
         '🤖 <b>Prognostik Bot — Comandos</b>',
         '',
         '/hoje — Jogos das próximas 24h e picks dos agentes',
+        '/ouro — A Aposta Ouro de hoje ou amanhã',
+        '/jogo <equipa> — Ficha rápida (odds, 11, lesões e H2H)',
         '/agentes — Banca combinada, ranking, ROI e CLV',
         '/combinadas — As 5 combinadas guardadas mais recentes',
         '/aovivo — Jogos a decorrer agora (ESPN + EuroLeague)',
@@ -328,6 +330,98 @@ async function handleTelegramUpdate(request, env) {
         ? `📡 <b>Jogos ao Vivo Agora (${liveList.length})</b>\n\n${liveList.slice(0, 15).join('\n')}`
         : '📡 Sem jogos a decorrer neste momento nas ligas monitorizadas.';
       await replyTg(chatId, out, token);
+      return json({ ok: true }, 200, '');
+    }
+
+    if (cmd === '/ouro') {
+      const [sim, odds, ctxData] = await Promise.all([
+        fetchSiteJson('sim.json'),
+        fetchSiteJson('odds.json'),
+        fetchSiteJson('context.json'),
+      ]);
+      const now = Date.now();
+      const maxT = now + 40 * 36e5;
+      const pend = (sim?.picks || []).filter((p) => {
+        if (p.legacy || p.status !== 'PENDING') return false;
+        const t = Date.parse(p.commenceTime || '');
+        return Number.isFinite(t) && t >= now - 15 * 60 * 1000 && t <= maxT;
+      });
+      // Contar consenso por evento+seleção
+      const grp = new Map();
+      for (const p of pend) {
+        const k = `${p.eventId}:${p.market}:${p.side}`;
+        const cur = grp.get(k) || { p, count: 0, agents: [] };
+        cur.count++;
+        cur.agents.push(p.agentId);
+        grp.set(k, cur);
+      }
+      const best = [...grp.values()].sort(
+        (a, b) => (b.count - a.count) || ((b.p.fundScore || 0) + (b.p.ev || 0) * 300) - ((a.p.fundScore || 0) + (a.p.ev || 0) * 300)
+      )[0];
+      if (!best) {
+        await replyTg(chatId, '👑 Sem Aposta Ouro pendente nas próximas 40h — consulta /hoje para ver os jogos disponíveis.', token);
+        return json({ ok: true }, 200, '');
+      }
+      const p = best.p;
+      const ctx = ctxData?.matches?.[String(p.eventId)];
+      const dt = new Date(p.commenceTime).toLocaleString('pt-PT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
+      const lines = [
+        '👑 <b>Aposta Ouro (Hoje / Amanhã)</b>',
+        '',
+        `<b>${escTg(p.label)}</b> · <b>@${(+p.odd).toFixed(2)}</b>`,
+        `${escTg(p.home)} - ${escTg(p.away)} (${escTg(p.league || '')})`,
+        `🕒 ${escTg(dt)} · Consenso: ${best.count} agente(s) (${escTg(best.agents.join(', '))})`,
+        `📊 Fund. ${p.fundScore ?? '—'}/100 · Prob. ${((+p.pModel || 0) * 100).toFixed(1)}% · EV ${(+p.ev || 0) >= 0 ? '+' : ''}${((+p.ev || 0) * 100).toFixed(1)}%`,
+      ];
+      if (p.scouting?.reasons?.length) lines.push(`🎯 ${escTg(p.scouting.reasons.slice(0, 3).join(' · '))}`);
+      if (ctx?.home?.injuryImpact?.critical || ctx?.away?.injuryImpact?.critical) {
+        lines.push(`🚑 Casa: ${escTg(ctx.home?.injuryImpact?.summary || 'OK')}\n🚑 Fora: ${escTg(ctx.away?.injuryImpact?.summary || 'OK')}`);
+      }
+      await replyTg(chatId, lines.join('\n'), token);
+      return json({ ok: true }, 200, '');
+    }
+
+    if (cmd === '/jogo') {
+      const arg = rawText.replace(/^\/jogo(?:@[a-z0-9_]+)?\s*/i, '').trim();
+      if (!arg) {
+        await replyTg(chatId, 'Usa: <code>/jogo Arsenal</code> ou <code>/jogo Lakers</code>', token);
+        return json({ ok: true }, 200, '');
+      }
+      const [odds, ctxData] = await Promise.all([fetchSiteJson('odds.json'), fetchSiteJson('context.json')]);
+      const q = normTg(arg);
+      const ev = (odds?.events || [])
+        .filter((e) => normTg(`${e.home_team} ${e.away_team}`).includes(q))
+        .sort((a, b) => Date.parse(a.commence_time) - Date.parse(b.commence_time))[0];
+      if (!ev) {
+        await replyTg(chatId, `Não encontrei jogos ativos para <b>${escTg(arg)}</b>.`, token);
+        return json({ ok: true }, 200, '');
+      }
+      const ctx = ctxData?.matches?.[String(ev.id)];
+      const dt = new Date(ev.commence_time).toLocaleString('pt-PT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
+      const h2h = ev.bookmakers?.[0]?.markets?.find((m) => m.key === 'h2h')?.outcomes || [];
+      const hO = h2h.find((o) => o.name === ev.home_team)?.price;
+      const dO = h2h.find((o) => o.name === 'Draw')?.price;
+      const aO = h2h.find((o) => o.name === ev.away_team)?.price;
+      const lines = [
+        `🏟️ <b>${escTg(ev.home_team)} - ${escTg(ev.away_team)}</b>`,
+        `🏆 ${escTg(ev.sport_title)} · 🕒 ${escTg(dt)}`,
+        h2h.length ? `💰 1X2: ${h2h.map((o) => `${escTg(o.name)} <b>@${o.price}</b>`).join(' · ')}` : '',
+        hO && dO && aO ? `🛡️ 1X <b>@${(1 / (1 / hO + 1 / dO)).toFixed(2)}</b> · X2 <b>@${(1 / (1 / dO + 1 / aO)).toFixed(2)}</b>` : '',
+      ].filter(Boolean);
+      if (ctx) {
+        lines.push('');
+        const fmtSide = (lbl, t) => {
+          if (!t) return '';
+          const parts = [`<b>${escTg(lbl)}</b>${t.rank ? ` (#${t.rank})` : ''}: ${escTg(t.record || '—')}${t.splitRec ? ` | Split ${escTg(t.splitRec)}` : ''}${t.form ? ` | Forma ${escTg(t.form)}` : ''}`];
+          if (t.injuryImpact?.summary) parts.push(`   🚑 ${escTg(t.injuryImpact.summary)}`);
+          if (t.starters?.length) parts.push(`   👥 ${t.startersMatch ? `(${escTg(t.startersMatch)}) ` : ''}${escTg(t.starters.slice(0, 6).join(', '))}${t.starters.length > 6 ? '...' : ''}`);
+          return parts.join('\n');
+        };
+        lines.push(fmtSide(ev.home_team, ctx.home));
+        lines.push(fmtSide(ev.away_team, ctx.away));
+        if (ctx.h2h?.summary) lines.push(`⚔️ H2H: ${escTg(ctx.h2h.summary)}`);
+      }
+      await replyTg(chatId, lines.filter(Boolean).join('\n'), token);
       return json({ ok: true }, 200, '');
     }
 
