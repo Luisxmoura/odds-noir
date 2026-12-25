@@ -559,8 +559,19 @@ html[data-theme="light"] .agent-spotlight{
 .drift-pill.dn{background:var(--g-bg);color:var(--g);border-color:var(--g-bd)}
 .drift-pill.up{background:var(--red-bg);color:var(--red);border-color:var(--red-bd)}
 
+.btn-install{
+  display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;
+  background:linear-gradient(135deg,#10b981,#0ea5e9);color:#fff;border:0;
+  font-weight:700;font-size:12.5px;cursor:pointer;white-space:nowrap;
+  box-shadow:0 4px 14px rgba(16,185,129,.28);transition:transform .15s,filter .15s;
+}
+.btn-install:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.06)}
+.btn-install:disabled{opacity:.65;cursor:default;box-shadow:none}
+.btn-install[hidden]{display:none}
+
 @media (max-width:600px){
   html,body{overflow-x:clip}
+  .btn-install{padding:5px 10px;font-size:12px}
   .wrap{padding:0 12px}
   .games-grid,.combos-grid,.calc-grid{grid-template-columns:1fr}
   .agents-grid{grid-template-columns:repeat(2,1fr)}

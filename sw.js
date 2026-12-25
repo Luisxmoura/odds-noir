@@ -1,6 +1,14 @@
 // Service Worker PWA do Prognostik (0 € · Offline-ready · Dados sempre frescos)
-const CACHE = 'prognostik-static-v3';
-const STATIC_ASSETS = ['./styles.css?v=3', './app.js?v=3', './icon.svg', './manifest.webmanifest'];
+const CACHE = 'prognostik-static-v4';
+const STATIC_ASSETS = [
+  './styles.css?v=5',
+  './app.js?v=4',
+  './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './manifest.webmanifest',
+];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

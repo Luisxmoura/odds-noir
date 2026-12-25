@@ -6,13 +6,14 @@
 <meta name="theme-color" content="#090d16">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Prognostik">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Prognostik — Multi-Agente &amp; Consultor IA</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="./styles.css?v=4">
+<link rel="stylesheet" href="./styles.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -23,6 +24,7 @@
         <span class="status-pill demo" id="mode"><span class="dot"></span>A carregar...</span>
       </div>
       <div class="top-right">
+        <button class="btn-install" id="installBtn" type="button" hidden title="Instalar aplicação no Android, iOS ou PC">📲 Instalar</button>
         <div class="tok-pill" id="tok" title="Créditos da The Odds API">⚡ — / 500</div>
         <button class="icon-btn" id="themeBtn" title="Alternar tema claro/escuro">🌗</button>
         <button class="icon-btn" id="cfgBtn" title="Definições e odds ao vivo">⚙️</button>
@@ -96,9 +98,13 @@
       <div style="margin-top:6px;line-height:1.45">
         1. Cria um bot grátis no <b>@BotFather</b> (<code>/newbot</code>) e carrega em <b>Start</b> no teu bot.<br>
         2. Corre <code>node scripts/setup_telegram.mjs</code> no terminal — configura automaticamente o webhook no Cloudflare Worker + Secrets do GitHub (sem nunca colares tokens no chat!).<br>
-        3. Comandos ativos: <code>/hoje</code>, <code>/agentes</code>, <code>/combinadas</code>, <code>/aovivo</code>, <code>/alertas</code> ou qualquer pergunta livre à IA!
+        3. Comandos ativos: <code>/ouro</code>, <code>/jogo</code>, <code>/hoje</code>, <code>/agentes</code>, <code>/combinadas</code>, <code>/aovivo</code>, <code>/alertas</code>, <code>/ajuda</code> ou qualquer pergunta livre à IA!
       </div>
     </details>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--g-bd);border-radius:10px;background:var(--g-bg)">
+      <button type="button" id="cfgInstallBtn" class="btn-install">📲 Instalar App no Telemóvel / PC</button>
+      <span class="m" id="cfgInstallHint"></span>
+    </div>
     <div id="st" class="m" role="status"></div>
     <div class="act-row" style="justify-content:space-between">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -110,6 +116,6 @@
   </div>
 </dialog>
 
-<script src="./app.js?v=3" defer></script>
+<script src="./app.js?v=4" defer></script>
 </body>
 </html>

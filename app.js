@@ -4053,3 +4053,89 @@ try{
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+// Instalação PWA em 1 toque (Android Chrome / Desktop Edge & Chrome + guia iOS)
+let deferredInstallPrompt = null;
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isMobileUa = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+function syncInstallUi() {
+  const hdrBtn = $('installBtn');
+  const cfgBtn = $('cfgInstallBtn');
+  const hint = $('cfgInstallHint');
+  if (isStandalone()) {
+    if (hdrBtn) hdrBtn.hidden = true;
+    if (cfgBtn) { cfgBtn.disabled = true; cfgBtn.textContent = '✓ App já instalada'; }
+    if (hint) hint.textContent = 'A correr em modo aplicação.';
+  } else if (deferredInstallPrompt) {
+    if (hdrBtn) { hdrBtn.hidden = false; hdrBtn.textContent = '📲 Instalar'; }
+    if (cfgBtn) { cfgBtn.disabled = false; cfgBtn.textContent = '📲 Instalar App (1 toque)'; }
+    if (hint) hint.textContent = 'Pronta para instalar no ecrã principal.';
+  } else {
+    if (hdrBtn) { hdrBtn.hidden = !isMobileUa(); hdrBtn.textContent = '📲 App'; }
+    if (cfgBtn) { cfgBtn.disabled = false; cfgBtn.textContent = '📲 Instalar App no Telemóvel / PC'; }
+    if (hint) hint.textContent = 'Funciona em ecrã inteiro no Android, iOS e PC.';
+  }
+}
+function showInstallHelpModal() {
+  const d = $('dlg');
+  if (!d) return;
+  const ua = navigator.userAgent || '';
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+  d.innerHTML = `
+    <h3 style="margin:0 0 6px">📲 Instalar Prognostik como App</h3>
+    <p class="m" style="margin:0 0 12px">Instalação gratuita (0 €), em ecrã inteiro e sempre atualizada automaticamente.</p>
+    <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+      <div style="padding:10px 12px;border-radius:10px;background:var(--bg2);border:1px solid ${isAndroid?'var(--g-bd)':'var(--line)'}">
+        <b>🤖 Android (Google Chrome)</b><br>
+        1. Abre este site no <b>Chrome</b>.<br>
+        2. Toca nos <b>3 pontinhos (⋮)</b> no canto superior direito.<br>
+        3. Escolhe <b>"Instalar aplicação"</b> ou <b>"Adicionar ao ecrã principal"</b>.
+      </div>
+      <div style="padding:10px 12px;border-radius:10px;background:var(--bg2);border:1px solid ${isIos?'var(--g-bd)':'var(--line)'}">
+        <b>🍎 iPhone / iPad (Safari)</b><br>
+        1. Toca no ícone <b>Partilhar</b> (quadrado com seta).<br>
+        2. Desliza para baixo e toca em <b>"Ecrã principal"</b>.<br>
+        3. Confirma em <b>"Adicionar"</b>.
+      </div>
+      <div style="padding:10px 12px;border-radius:10px;background:var(--bg2);border:1px solid ${!isAndroid&&!isIos?'var(--g-bd)':'var(--line)'}">
+        <b>💻 PC (Chrome / Edge)</b><br>
+        1. Clica no ícone de <b>Instalar</b> na barra de endereço (lado direito).<br>
+        2. Confirma em <b>"Instalar"</b>.
+      </div>
+    </div>
+    <p class="m" style="margin:10px 0 0">💡 Para levar a tua banca para o telemóvel: <b>💰 Banca → 📲 Sincronizar (PC ↔ Tele)</b>.</p>
+    <div class="act-row" style="justify-content:flex-end;margin-top:12px">
+      <button type="button" class="btn-pri" id="instHelpClose">Fechar</button>
+    </div>`;
+  const cd = $('cfgDlg');
+  if (cd?.open) cd.close();
+  d.showModal();
+  const cl = $('instHelpClose');
+  if (cl) cl.onclick = () => d.close();
+}
+async function triggerPwaInstall() {
+  if (deferredInstallPrompt) {
+    try {
+      await deferredInstallPrompt.prompt();
+      const ch = await deferredInstallPrompt.userChoice;
+      if (ch?.outcome === 'accepted') {
+        deferredInstallPrompt = null;
+        syncInstallUi();
+      }
+      return;
+    } catch (e) {}
+  }
+  showInstallHelpModal();
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  syncInstallUi();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  syncInstallUi();
+});
+if ($('installBtn')) $('installBtn').onclick = triggerPwaInstall;
+if ($('cfgInstallBtn')) $('cfgInstallBtn').onclick = triggerPwaInstall;
+syncInstallUi();
