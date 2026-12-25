@@ -2621,8 +2621,19 @@ function renderJogos(){
     </button>`:''}
   </div>`;
 
-  // 👑 Aposta Ouro (Consenso Ponderado por Mérito + Fundamento alto)
-  const goldCands = agentEligibleLegs().filter(l => !IN_PLAY_EVS.has(l.e) && l.p >= 0.30 && l.o <= 4.0).map(l => {
+  // 👑 Aposta Ouro (apenas jogos de hoje ou amanhã · Consenso Ponderado por Mérito + Fundamento alto)
+  const endOfTomorrow = new Date();
+  endOfTomorrow.setDate(endOfTomorrow.getDate() + 1);
+  endOfTomorrow.setHours(23, 59, 59, 999);
+  const goldMaxMs = endOfTomorrow.getTime();
+  const goldCands = agentEligibleLegs().filter(l => {
+    if (IN_PLAY_EVS.has(l.e) || l.p < 0.30 || l.o > 4.0) return false;
+    if (TM[l.e]) {
+      const tm = Date.parse(TM[l.e]);
+      if (!Number.isFinite(tm) || tm > goldMaxMs) return false;
+    }
+    return true;
+  }).map(l => {
     const votes = agentVotesForLeg(l);
     const meritSum = +votes.reduce((s, ag) => s + agentMerit(ag), 0).toFixed(2);
     const c = evalLegContext(l);
@@ -2639,7 +2650,7 @@ function renderJogos(){
       </div>
       <span class="odd-chip">@${goldPick.l.o.toFixed(2)}</span>
     </div>
-    <div style="font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${clean(goldPick.l.mkt)} <span class="m" style="font-weight:500;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">· ${teamLogoHtml(EV[goldPick.l.e][1],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.home?.logo,18)}${clean(EV[goldPick.l.e][1])} - ${teamLogoHtml(EV[goldPick.l.e][2],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.away?.logo,18)}${clean(EV[goldPick.l.e][2])} <span class="lg-tag">${leagueLogoHtml(LG[goldPick.l.e],EVENT_RAW[goldPick.l.e]?.sport_key,14)}${clean(LG[goldPick.l.e]||'')}</span></span></div>
+    <div style="font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${clean(goldPick.l.mkt)} <span class="m" style="font-weight:500;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">· ${teamLogoHtml(EV[goldPick.l.e][1],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.home?.logo,18)}${clean(EV[goldPick.l.e][1])} - ${teamLogoHtml(EV[goldPick.l.e][2],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.away?.logo,18)}${clean(EV[goldPick.l.e][2])} <span class="lg-tag">${leagueLogoHtml(LG[goldPick.l.e],EVENT_RAW[goldPick.l.e]?.sport_key,14)}${clean(LG[goldPick.l.e]||'')}</span>${TM[goldPick.l.e]?` · 🕒 ${whenShort(TM[goldPick.l.e])}`:''}</span></div>
     <div class="m" style="margin-top:3px">Prob. ajustada <b>${pc(goldPick.c.pAdj)}</b> · EV <b style="color:var(--g)">${sgn(goldPick.c.evAdj)}</b>${goldPick.c.reasons?.length?` · 🎯 ${clean(goldPick.c.reasons.slice(0,3).join(' · '))}`:''}</div>
     <div class="act-row" style="margin-top:8px">
       <button type="button" class="btn-pri" data-o="${goldPick.l.id}">${slipSel.has(goldPick.l.id)?'✓ No boletim':'+ Boletim'}</button>
