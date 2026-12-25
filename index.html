@@ -3357,6 +3357,37 @@ function renderBanca(){
     }).join('')}
   </div>`;
 
+  const resolveBankLeg = (l) => {
+    if (l.odd > 1 && l.home && l.away) return l;
+    const nm = norm(l.mkt);
+    if (!nm) return l;
+    const liveMatch = Object.values(ALL_LEGS_BY_ID).find(x => norm(x.mkt) === nm)
+      || Object.values(ALL_LEGS_BY_ID).find(x => x.mkt && norm(x.mkt).replace(/^hipotese dupla /, '') === nm.replace(/^hipotese dupla /, ''));
+    if (liveMatch) {
+      return {
+        mkt: l.mkt || liveMatch.mkt,
+        home: l.home || EV[liveMatch.e]?.[1] || '',
+        away: l.away || EV[liveMatch.e]?.[2] || '',
+        sport: l.sport || EV[liveMatch.e]?.[0] || '',
+        league: l.league || LG[liveMatch.e] || '',
+        odd: l.odd > 1 ? l.odd : +liveMatch.o.toFixed(2),
+        time: l.time || TM[liveMatch.e] || '',
+      };
+    }
+    const shMatch = (shadowOdds || []).find(x => norm(x.label) === nm);
+    if (shMatch) {
+      return {
+        mkt: l.mkt || shMatch.label,
+        home: l.home || shMatch.home || '',
+        away: l.away || shMatch.away || '',
+        sport: l.sport || shMatch.sport || '',
+        league: l.league || shMatch.league || '',
+        odd: l.odd > 1 ? l.odd : +(shMatch.odd || 0).toFixed(2),
+        time: l.time || shMatch.commenceTime || '',
+      };
+    }
+    return l;
+  };
   return`${followMsg?`<div class="follow-banner">${clean(followMsg)}</div>`:''}<div class="card" style="margin-top:0;--s:var(--warn)">
     <div class="row" style="margin-top:0"><b>💰 A Minha Banca</b><span class="odd-chip">${cash().toFixed(2)}€</span></div>
     <div class="m">Banca inicial: <b>${(+bank.start||100).toFixed(2)}€</b> · ${stats(bank.bets)}</div>${g('type')}${g('sport')}${sparkHtml}
@@ -3370,17 +3401,18 @@ function renderBanca(){
       : (String(b.mkt||'').includes(' | ') ? String(b.mkt).replace(/^[^:]+:\s*(?=.*\|)/,'').split(' | ').map(t=>({mkt:t.trim(),home:'',away:'',sport:'',league:'',odd:0,time:''})) : []);
     const isCombo = b.type==='Combinada' || rawLegs.length>1 || String(b.mkt||'').includes(' | ');
     const isExp = isCombo && expandedBankBets.has(i);
+    const legsResolved = isExp ? rawLegs.map(resolveBankLeg) : rawLegs;
     const titleTxt = isCombo && rawLegs.length>1 ? `🎟️ Combinada (${rawLegs.length} jogos)` : clean(b.mkt);
-    const subLegsHtml = isExp ? `<div style="margin:8px 0 6px;display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:8px">${rawLegs.map(l=>{
+    const subLegsHtml = isExp ? `<div style="margin:8px 0 6px;display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:8px">${legsResolved.map(l=>{
       const ls = l.home && l.away ? findLiveScoreForMatch(l.home, l.away, l.sport) : null;
       const scPill = ls && !ls.noScoreFeed && ls.homeScore !== '' ? ` <span class="live-pill ${ls.state==='in'?'in':'post'}">${ls.state==='in'?'<span class="live-dot"></span>':'🏁'} ${clean(ls.homeScore)}-${clean(ls.awayScore)}</span>` : '';
       const teamsRow = l.home && l.away ? `<div class="m" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">${teamLogoHtml(l.home,l.sport,'',16)}<b>${clean(l.home)}</b> - ${teamLogoHtml(l.away,l.sport,'',16)}<b>${clean(l.away)}</b>${l.league?` <span class="lg-tag">${leagueLogoHtml(l.league,'',13)}${clean(l.league)}</span>`:''}${l.time?` · ${whenShort(l.time)}`:''}${scPill}</div>` : '';
-      return `<div class="leg ${l.sport||''}"><div><b>${clean(l.mkt)}</b>${teamsRow}</div>${l.odd>1?`<span class="odd-chip">@${(+l.odd).toFixed(2)}</span>`:''}</div>`;
+      return `<div class="leg ${l.sport||''}"><div><b>${clean(l.mkt)}</b>${teamsRow}</div><span class="odd-chip">${l.odd>1?'@'+(+l.odd).toFixed(2):'—'}</span></div>`;
     }).join('')}</div>` : '';
     const headHtml = isCombo
-      ? `<div class="row" style="margin-top:0;cursor:pointer" data-expbet="${i}" title="Carrega para ver os jogos da combinada"><b>${titleTxt} <span class="m" style="font-weight:500">${isExp?'▴ Esconder':'▾ Ver jogos'}</span></b><span class="badge ${b.r===1?'b-ok':b.r===0?'b-bad':'b-pend'}">${b.r==null?'Pendente':b.r?'🟢 Ganha':'🔴 Perdida'}</span></div>`
+      ? `<div class="row" style="margin-top:0"><b>${titleTxt} <span class="m" style="font-weight:500">${isExp?'▴ Esconder':'▾ Ver jogos'}</span></b><span class="badge ${b.r===1?'b-ok':b.r===0?'b-bad':'b-pend'}">${b.r==null?'Pendente':b.r?'🟢 Ganha':'🔴 Perdida'}</span></div>`
       : `<div class="row" style="margin-top:0"><b>${titleTxt}</b><span class="badge ${b.r===1?'b-ok':b.r===0?'b-bad':'b-pend'}">${b.r==null?'Pendente':b.r?'🟢 Ganha':'🔴 Perdida'}</span></div>`;
-    return `<div class="card ${b.r===1?'res-GREEN':b.r===0?'res-RED':'res-PENDING'}">${headHtml}<div class="m">${b.agentLabel?`<span class="lg-tag">${clean(b.agentLabel)}</span> `:''}<b>${(+b.s).toFixed(2)}€</b> @<b>${(+b.o).toFixed(2)}</b> · Retorno pot. <b>${((+b.s)*(+b.o)).toFixed(2)}€</b> · ${clean(b.type)} · ${clean(b.sport)}</div>${subLegsHtml}<div class="act-row"><button type="button" data-w="${i},1">🟢 Ganha</button><button type="button" data-w="${i},0">🔴 Perdida</button>${isCombo?`<button type="button" data-expbet="${i}">${isExp?'▴ Esconder jogos':`▾ Ver ${rawLegs.length} jogos`}</button>`:''}<button type="button" class="icon-btn" data-delbet="${i}" title="Apagar aposta">🗑️</button></div></div>`;
+    return `<div class="card ${b.r===1?'res-GREEN':b.r===0?'res-RED':'res-PENDING'}"${isCombo?` data-expbet="${i}" style="cursor:pointer" title="Carrega em qualquer parte do bloco para expandir/recolher os jogos"`:''}>${headHtml}<div class="m">${b.agentLabel?`<span class="lg-tag">${clean(b.agentLabel)}</span> `:''}<b>${(+b.s).toFixed(2)}€</b> @<b>${(+b.o).toFixed(2)}</b> total · Retorno pot. <b>${((+b.s)*(+b.o)).toFixed(2)}€</b> · ${clean(b.type)} · ${clean(b.sport)}</div>${subLegsHtml}<div class="act-row"><button type="button" data-w="${i},1">🟢 Ganha</button><button type="button" data-w="${i},0">🔴 Perdida</button>${isCombo?`<button type="button" data-expbet="${i}">${isExp?'▴ Esconder jogos':`▾ Ver ${rawLegs.length} jogos`}</button>`:''}<button type="button" class="icon-btn" data-delbet="${i}" title="Apagar aposta">🗑️</button></div></div>`;
   }).join('')||'<div class="card"><p class="m" style="margin:0">Ainda não registaste apostas pessoais. Usa o boletim flutuante ou clica em <b>📋 Seguir</b> acima.</p></div>'}`;
 }
 
