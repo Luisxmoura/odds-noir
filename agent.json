@@ -24,7 +24,7 @@
     "minEdge": 0.012,
     "minOdd": 1.45,
     "maxOdd": 3.6,
-    "stakePct": 0.0884,
+    "stakePct": 0.0937,
     "picksPerDay": 4,
     "sports": [
       "B",
@@ -142,9 +142,35 @@
       "bank": 100.77,
       "greens": 2,
       "reds": 1
+    },
+    {
+      "date": "2026-12-25",
+      "bank": 100.77,
+      "greens": 2,
+      "reds": 1
     }
   ],
   "journal": [
+    {
+      "date": "2026-12-25",
+      "at": 1798169846039,
+      "settled": 0,
+      "greens": 0,
+      "reds": 0,
+      "voids": 0,
+      "pnl": 0,
+      "bank": 100.77,
+      "lessons": [
+        "Sem apostas liquidadas desde a última verificação.",
+        "3/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+        "Brier IA 0.232 vs Mercado 0.232 (3 próprias + 37 observadas).",
+        "CLV médio: -0.8% em 7 apostas (0% acima do fecho).",
+        "Banca em lucro (+25.7% ROI): stake aumentada para maximizar retorno."
+      ],
+      "changes": [
+        "Stake base 8.8% → 9.4%"
+      ]
+    },
     {
       "date": "2026-12-24",
       "at": 1798152966274,

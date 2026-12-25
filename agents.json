@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798152966274,
+  "updatedAt": 1798169846039,
   "agents": [
     {
       "id": "conservador",
@@ -112,9 +112,34 @@
           "bank": 101.59,
           "greens": 3,
           "reds": 0
+        },
+        {
+          "date": "2026-12-25",
+          "bank": 101.59,
+          "greens": 3,
+          "reds": 0
         }
       ],
       "journal": [
+        {
+          "date": "2026-12-25",
+          "at": 1798169846039,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 101.59,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "3/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+            "Brier IA 0.194 vs Mercado 0.194 (3 próprias + 17 observadas).",
+            "CLV médio: -0.1% em 6 apostas (33% acima do fecho)."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        },
         {
           "date": "2026-12-24",
           "at": 1798152966274,
@@ -190,7 +215,7 @@
         "minEdge": 0.012,
         "minOdd": 1.45,
         "maxOdd": 3.6,
-        "stakePct": 0.0884,
+        "stakePct": 0.0937,
         "picksPerDay": 4,
         "sports": [
           "B",
@@ -308,9 +333,35 @@
           "bank": 100.77,
           "greens": 2,
           "reds": 1
+        },
+        {
+          "date": "2026-12-25",
+          "bank": 100.77,
+          "greens": 2,
+          "reds": 1
         }
       ],
       "journal": [
+        {
+          "date": "2026-12-25",
+          "at": 1798169846039,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 100.77,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "3/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+            "Brier IA 0.232 vs Mercado 0.232 (3 próprias + 37 observadas).",
+            "CLV médio: -0.8% em 7 apostas (0% acima do fecho).",
+            "Banca em lucro (+25.7% ROI): stake aumentada para maximizar retorno."
+          ],
+          "changes": [
+            "Stake base 8.8% → 9.4%"
+          ]
+        },
         {
           "date": "2026-12-24",
           "at": 1798152966274,
@@ -441,9 +492,33 @@
           "bank": 100,
           "greens": 0,
           "reds": 0
+        },
+        {
+          "date": "2026-12-25",
+          "bank": 100,
+          "greens": 0,
+          "reds": 0
         }
       ],
       "journal": [
+        {
+          "date": "2026-12-25",
+          "at": 1798169846039,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 100,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "0/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+            "CLV médio: +1.2% em 6 apostas (50% acima do fecho)."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        },
         {
           "date": "2026-12-24",
           "at": 1798152966274,
@@ -677,9 +752,34 @@
           "bank": 99,
           "greens": 0,
           "reds": 1
+        },
+        {
+          "date": "2026-12-25",
+          "bank": 99,
+          "greens": 0,
+          "reds": 1
         }
       ],
       "journal": [
+        {
+          "date": "2026-12-25",
+          "at": 1798169846039,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 99,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "1/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+            "Brier IA 0.241 vs Mercado 0.241 (1 próprias + 104 observadas).",
+            "CLV médio: +0.0% em 4 apostas (0% acima do fecho)."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        },
         {
           "date": "2026-12-24",
           "at": 1798152966274,
@@ -919,9 +1019,34 @@
           "bank": 99,
           "greens": 0,
           "reds": 1
+        },
+        {
+          "date": "2026-12-25",
+          "bank": 99,
+          "greens": 0,
+          "reds": 1
         }
       ],
       "journal": [
+        {
+          "date": "2026-12-25",
+          "at": 1798169846039,
+          "settled": 0,
+          "greens": 0,
+          "reds": 0,
+          "voids": 0,
+          "pnl": 0,
+          "bank": 99,
+          "lessons": [
+            "Sem apostas liquidadas desde a última verificação.",
+            "1/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+            "Brier IA 0.240 vs Mercado 0.240 (1 próprias + 104 observadas).",
+            "CLV médio: -0.5% em 7 apostas (0% acima do fecho)."
+          ],
+          "changes": [
+            "Estratégia mantida."
+          ]
+        },
         {
           "date": "2026-12-24",
           "at": 1798152966274,
