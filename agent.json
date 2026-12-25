@@ -49,33 +49,33 @@
       "w": 2,
       "pnl": 0.77
     },
-    "totalUpdates": 2,
-    "lastLearnedAt": 1798128212781
+    "totalUpdates": 3,
+    "lastLearnedAt": 1798228245317
   },
   "brain": {
     "pillarWeights": {
-      "form": 0.859,
-      "off": 1.08,
-      "def": 0.992,
-      "home": 0.939,
-      "inj": 1.317,
+      "form": 0.865,
+      "off": 1.081,
+      "def": 1.001,
+      "home": 0.949,
+      "inj": 1.309,
       "h2hRest": 1.177
     },
     "leagueWeights": {
       "Basketball Euroleague": 0.976,
-      "NBA": 0.998
+      "NBA": 1.006
     },
     "marketWeights": {
-      "B|h2h": 1.012,
+      "B|h2h": 1.02,
       "B|totals": 0.96
     },
-    "brierModel": 9.268317,
-    "brierMarket": 9.268317,
-    "logLossModel": 26.063981,
-    "logLossMarket": 26.063981,
-    "evalCount": 40,
+    "brierModel": 9.428317,
+    "brierMarket": 9.428317,
+    "logLossModel": 26.574807,
+    "logLossMarket": 26.574807,
+    "evalCount": 41,
     "ownEvalCount": 3,
-    "shadowEvalCount": 37,
+    "shadowEvalCount": 38,
     "episodicMemory": [
       {
         "date": "2026-12-24",
@@ -127,7 +127,8 @@
       "sh:27f9cdb61e3a6efa81053e42f017fbf4:h2h:home:",
       "own:sim_1798032803479_1ox7y",
       "sh:869555c0d043b4f1e82dd6bba2a02ee4:totals:under:229.5",
-      "sh:869555c0d043b4f1e82dd6bba2a02ee4:h2h:home:"
+      "sh:869555c0d043b4f1e82dd6bba2a02ee4:h2h:home:",
+      "sh:a6555e8b7252dfb32f1817fc8c59ad83:h2h:away:"
     ]
   },
   "bankHistory": [
@@ -153,7 +154,7 @@
   "journal": [
     {
       "date": "2026-12-25",
-      "at": 1798215113152,
+      "at": 1798228245317,
       "settled": 0,
       "greens": 0,
       "reds": 0,
@@ -162,11 +163,12 @@
       "bank": 100.77,
       "lessons": [
         "3/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
-        "Brier IA 0.232 vs Mercado 0.232 (3 próprias + 37 observadas).",
+        "Brier IA 0.230 vs Mercado 0.230 (3 próprias + 38 observadas).",
         "CLV médio: -0.5% em 11 apostas (0% acima do fecho).",
         "Banca em lucro (+25.7% ROI): stake aumentada para maximizar retorno."
       ],
       "changes": [
+        "🧠 Gradiente IA: +0 aposta(s) própria(s) e +1 observada(s) (shadow)",
         "Stake base 9.9% → 10.0%",
         "Stake base 9.4% → 9.9%",
         "Stake base 8.8% → 9.4%"
