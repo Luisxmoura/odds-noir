@@ -437,7 +437,7 @@ async function settlePendingSimulations(sim) {
     if (p._res) {
       res = gradeOutcome(p, p._res.hs, p._res.as);
       if (res) p.score = label(p._res);
-    } else if (Date.parse(p.commenceTime) < staleVoidCutoff) {
+    } else if (Date.parse(p.commenceTime) < (p.agentId ? staleVoidCutoff : Date.now() - 48 * 3600 * 1000)) {
       res = 'VOID';
       p.score = 'Sem resultado oficial disponível (stake devolvida)';
     }
@@ -1044,7 +1044,7 @@ export function classifySoccerInjury({ gp = 0, goals = 0, assists = 0, minutes =
   return { role, impact, impactPts: +(base * sev).toFixed(2) };
 }
 
-function summarizeInjuryImpact(injuries) {
+export function summarizeInjuryImpact(injuries) {
   const list = Array.isArray(injuries) ? injuries : [];
   if (!list.length) return { score: 0, level: 'nenhum', critical: 0, rotation: 0, bench: 0, summary: 'Sem baixas relevantes reportadas' };
   const score = +list.reduce((s, j) => s + (Number(j.impactPts) || 0), 0).toFixed(2);
@@ -1052,7 +1052,7 @@ function summarizeInjuryImpact(injuries) {
   const starDoubt = list.filter((j) => j.impact === 'alto' && /questionable|day-to-day/i.test(j.status || ''));
   const rotation = list.filter((j) => j.impact === 'medio');
   const bench = list.filter((j) => j.impact === 'baixo');
-  const level = score >= 2.6 ? 'alto' : score >= 1.1 ? 'medio' : score > 0 ? 'baixo' : 'nenhum';
+  const level = (score >= 2.4 || critical.length >= 1) ? 'alto' : score >= 1.1 ? 'medio' : score > 0 ? 'baixo' : 'nenhum';
   let summary = '';
   if (critical.length) {
     const names = critical.slice(0, 2).map((j) => `${j.name}${j.statSummary ? ` (${j.statSummary})` : ''}`).join(', ');
@@ -1567,11 +1567,12 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
       cntS += 1;
     }
   }
-  if (!form && recentGames.length) {
-    // Forma cronológica padrão: mais antigo -> mais recente (último jogo à direita)
-    form = [...recentGames].reverse().map((g) => g.res).filter((r) => /[WDL]/.test(r)).join('') || null;
+  if (recentGames.length) {
+    // Derivar sempre dos mesmos jogos exibidos em recentGames (mais recente à esquerda = topo da lista)
+    form = recentGames.map((g) => g.res).filter((r) => /[WDL]/.test(r)).join('') || null;
   }
   const computedSplit = splitRec || (splW + splD + splL >= 2 ? (isNba ? `${splW}-${splL}` : `${splW}-${splD}-${splL}`) : null);
+  const splitIsU5 = !splitRec && Boolean(computedSplit);
 
   const leaders = extractTeamLeaders(sum, teamName);
   const leaderNames = new Set(leaders.map((l) => normName(l.name)));
@@ -1666,6 +1667,7 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
     record: overall,
     rank: standing.rank,
     splitRec: computedSplit,
+    splitIsU5,
     form,
     last5,
     recentGames,
@@ -1960,7 +1962,7 @@ function trackShadow(shadow, legs) {
   const seen = new Map(shadow.map((x) => [x.key, x]));
   const horizon = Date.now() + 48 * 36e5;
   for (const c of legs) {
-    if (Date.parse(c.commenceTime) > horizon || (c.sport === 'T' && c.market === 'totals')) continue;
+    if (Date.parse(c.commenceTime) > horizon || (c.sport === 'T' && c.market === 'totals') || !tennisVerifiable(c)) continue;
     const old = seen.get(c.key);
     if (old) { if (old.status === 'PENDING') old.close = c.odd; }
     else shadow.unshift({ ...c, close: c.odd, stake: 1, status: 'PENDING', createdAt: Date.now() });
@@ -2022,17 +2024,19 @@ export function buildDailyFiveCombos(candidates, now = Date.now()) {
   const multiPool = ['B', 'F', 'T'].flatMap((sp) =>
     base.filter((l) => l.sport === sp && l.pModel > 0.38 && l.odd <= 3.6).sort((a, b) => b.ev - a.ev).slice(0, 7)
   );
-  const riskCand = base.filter((l) => l.pModel >= 0.35 && l.odd >= 1.50 && l.odd <= 2.85);
+  const isReal = (l) => l.market === 'h2h' || l.market === 'totals' || l.market === 'spreads';
+  const max1Synth = (c) => c.filter((l) => !isReal(l)).length <= 1;
+  const riskCand = base.filter((l) => isReal(l) && l.pModel >= 0.35 && l.odd >= 1.50 && l.odd <= 2.85);
   const riskBase = (riskCand.length >= 6 ? riskCand : base.filter((l) => l.pModel >= 0.26 && l.odd <= 3.2))
     .sort((a, b) => (b.ev + b.pModel * 0.15) - (a.ev + a.pModel * 0.15))
     .slice(0, 15);
 
   const specs = [
     ['Conservadora', base.filter((l) => (l.conf ?? 60) >= 58).sort((a, b) => b.pModel - a.pModel).slice(0, 10), [2], (c) => P(c), (c) => P(c) >= 0.35 && O(c) <= 4.0],
-    ['Valor (+EV)', pos.slice(0, 15), [2, 3], (c) => EV(c) * P(c) ** 0.35, (c) => P(c) >= 0.10 && O(c) <= 15.0],
+    ['Valor (+EV)', pos.slice(0, 15), [2, 3], (c) => EV(c) * P(c) ** 0.35, (c) => P(c) >= 0.10 && O(c) <= 15.0 && max1Synth(c)],
     ['Basquetebol', base.filter((l) => l.sport === 'B' && l.pModel >= 0.34).sort((a, b) => (b.ev + b.pModel * 0.4) - (a.ev + a.pModel * 0.4)).slice(0, 15), [2, 3], (c) => P(c) * (1 + 2 * EV(c)), (c) => P(c) >= 0.14 && O(c) <= 12.0],
     ['Multi-desporto', multiPool, [3], (c) => new Set(c.map((l) => l.sport)).size * 10 + EV(c), (c) => P(c) >= 0.12 && O(c) <= 15.0],
-    ['Arriscada', riskBase, [4, 3], (c) => O(c) * P(c) ** 0.65, (c) => P(c) >= 0.04 && O(c) <= 25.0],
+    ['Arriscada', riskBase, [4, 3], (c) => O(c) * P(c) ** 0.65, (c) => P(c) >= 0.04 && O(c) <= 25.0 && max1Synth(c)],
   ];
 
   const combos = [];

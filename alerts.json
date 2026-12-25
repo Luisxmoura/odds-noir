@@ -1,6 +1,22 @@
 {
-  "updatedAt": 1798206547837,
+  "updatedAt": 1798207774368,
   "alerts": [
+    {
+      "id": "inj_dfd908bad3a3bfcae9e08bf128273b18_home_luka_doncic",
+      "type": "injury",
+      "at": 1798207774368,
+      "title": "🚑 Baixa crítica: Los Angeles Lakers",
+      "body": "Luka Doncic (36.0 pts · 36 min) — Out para Los Angeles Lakers - Philadelphia 76ers",
+      "badge": "🚑 Baixa crítica"
+    },
+    {
+      "id": "inj_dfd908bad3a3bfcae9e08bf128273b18_away_joel_embiid",
+      "type": "injury",
+      "at": 1798207774368,
+      "title": "🚑 Baixa crítica: Philadelphia 76ers",
+      "body": "Joel Embiid (20.1 pts · 32 min) — Out para Los Angeles Lakers - Philadelphia 76ers",
+      "badge": "🚑 Baixa crítica"
+    },
     {
       "id": "conv_sim_conservador_1798128222555_9l4j",
       "type": "conviction",

@@ -48,7 +48,7 @@ body{
     radial-gradient(760px 380px at 90% -4%,rgba(56,189,248,.13),transparent 70%),
     radial-gradient(650px 360px at 50% 105%,rgba(16,185,129,.08),transparent 70%),
     var(--bg);
-  min-height:100vh;padding-bottom:96px;
+  min-height:100vh;padding-bottom:122px;
 }
 h1,h2,h3,.brand,.num{font-family:'Space Grotesk','Inter',sans-serif}
 .num,.odd-val,.od button b,.kpi b,.odd-chip{font-variant-numeric:tabular-nums}
@@ -1760,14 +1760,15 @@ function five(){
   const posFallback=base.filter(l=>l.p>=0.35&&l.o<=3.6&&ev(l.p,l.o)>=-0.025).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o));
   const pos=posReal.length>=3?posReal:[...posReal,...posFallback.filter(x=>!posReal.includes(x))].slice(0,15);
   const multiPool=['B','F','T'].flatMap(s=>base.filter(l=>EV[l.e][0]==s&&l.p>.38&&l.o<=3.6).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,7));
-  const riskCand=base.filter(l=>l.p>=0.35&&l.o>=1.50&&l.o<=2.85);
+  const max1Synth=c=>c.filter(l=>!l.derived).length>=Math.max(1,c.length-1);
+  const riskCand=base.filter(l=>!l.derived&&l.p>=0.35&&l.o>=1.50&&l.o<=2.85);
   const riskBase=(riskCand.length>=6?riskCand:base.filter(l=>l.p>=0.26&&l.o<=3.2)).sort((a,b)=>(ev(b.p,b.o)+b.p*.15)-(ev(a.p,a.o)+a.p*.15)).slice(0,15);
   return[
     ['Conservadora',base.filter(l=>!l.flag&&l.conf>=58).sort((a,b)=>b.p-a.p).slice(0,10),[2],c=>P(c),c=>P(c)>=0.35&&O(c)<=4.0],
-    ['Valor (+EV)',pos.slice(0,15),[2,3],c=>ev(P(c),O(c))*P(c)**.35,c=>P(c)>=0.10&&O(c)<=15.0],
+    ['Valor (+EV)',pos.slice(0,15),[2,3],c=>ev(P(c),O(c))*P(c)**.35,c=>P(c)>=0.10&&O(c)<=15.0&&max1Synth(c)],
     ['Basquetebol',base.filter(l=>EV[l.e][0]=='B'&&l.p>=.34).sort((a,b)=>ev(b.p,b.o)+b.p*.4-(ev(a.p,a.o)+a.p*.4)).slice(0,15),[2,3],c=>P(c)*(1+2*ev(P(c),O(c))),c=>P(c)>=0.14&&O(c)<=12.0],
     ['Multi-desporto',multiPool,[3],c=>new Set(c.map(l=>EV[l.e][0])).size*10+ev(P(c),O(c)),c=>P(c)>=0.12&&O(c)<=15.0],
-    ['Arriscada',riskBase,[4,3],c=>O(c)*P(c)**.65,c=>P(c)>=0.04&&O(c)<=25.0]
+    ['Arriscada',riskBase,[4,3],c=>O(c)*P(c)**.65,c=>P(c)>=0.04&&O(c)<=25.0&&max1Synth(c)]
   ].map(([n,pool,ks,score,ok],i)=>{
     const all=ks.flatMap(k=>subsets(pool,k)).filter(ok).sort((a,b)=>score(b)-score(a)).filter(c=>!used.has(c.map(l=>l.id).sort().join()));
     const c=all.length?all[gen%all.length]:null;if(c)used.add(c.map(l=>l.id).sort().join());return{n,c,i}
@@ -1814,13 +1815,16 @@ function renderSlip(){
     <div class="slip-ft">
       <div class="row" style="margin:0"><span class="m">Odd total</span><b>@${o.toFixed(2)}</b></div>
       <div class="row" style="margin:0"><span class="m">Prob. ${pc(p)}</span><span class="badge ${ce>0?'b-ok':ce>=-.05?'b-fair':'b-bad'}">EV ${sgn(ce)}</span></div>
-      <div class="stake-row"><span class="m">Stake (€) · Retorno pot. <b>${(slipStake*o).toFixed(2)}€</b></span><input id="slipStake" type="number" min="0.5" step="0.5" value="${slipStake}"></div>
+      <div class="stake-row"><span class="m">Stake (€) · Retorno pot. <b id="slipRet">${(slipStake*o).toFixed(2)}€</b></span><input id="slipStake" type="number" min="0.5" step="0.5" value="${slipStake}"></div>
       <button type="button" class="btn-sim" style="width:100%" data-a="simslip">🧪 Simular &amp; Avaliar</button>
       <div style="display:flex;gap:6px"><button type="button" class="btn-pri" style="flex:1" data-r="${c.map(l=>l.id)}">Registar</button><button type="button" id="copySlipBtn" data-a="copyslip" title="Copiar boletim para WhatsApp/Telegram">📋 Copiar</button><button type="button" data-o="">Limpar</button></div>
     </div>
   </div>`;
   const stIn=$('slipStake');
-  if(stIn)stIn.onchange=()=>{const v=+stIn.value;if(v>0){slipStake=v;renderSlip()}};
+  if(stIn){
+    stIn.oninput=()=>{const v=+stIn.value;if(v>0){slipStake=v;const r=$('slipRet');if(r)r.textContent=(v*o).toFixed(2)+'€'}};
+    stIn.onchange=()=>{const v=+stIn.value;if(v>0){slipStake=v;renderSlip()}};
+  }
 }
 
 // ---------- Votos dos 5 Agentes sobre qualquer seleção (com forma recente e lesões) ----------
@@ -2457,6 +2461,7 @@ function renderAoVivo() {
   ${renderSportTabs(lvSport, 'data-lvsp', counts)}
   <div class="toolbar">
     <input class="search" id="lvSearch" type="search" placeholder="Pesquisar equipa ou liga${spName}..." value="${clean(lvQuery)}" style="max-width:100%">
+    ${lvQuery?`<button type="button" class="icon-btn" data-clrsearch="lv" title="Limpar pesquisa">✕</button>`:''}
   </div>
   ${body}
   <div class="m" style="margin-top:16px">Apenas placares em tempo real de jogos a decorrer (ESPN · 0 créditos da The Odds API).</div>`;
@@ -2537,6 +2542,7 @@ function renderResultados() {
     <button type="button" class="chip cons-on ${resUpsets ? 'on' : ''}" data-a="resupset">🔥 Só Surpresas (${surprises.length})</button>
     <button type="button" class="chip ev-on ${resWithOdds ? 'on' : ''}" data-a="reswithodds">💎 Só com Odds (${withOdds.length})</button>
     <input class="search" id="resSearch" type="search" placeholder="Pesquisar equipa ou liga..." value="${clean(resQuery)}">
+    ${resQuery?`<button type="button" class="icon-btn" data-clrsearch="res" title="Limpar pesquisa">✕</button>`:''}
   </div>
   ${body}`;
 }
@@ -2694,6 +2700,7 @@ function renderJogos(){
       ${leagueOpts.map(([nm,cn])=>`<option value="${clean(nm)}" ${gLeague===nm?'selected':''}>${clean(nm)} (${cn})</option>`).join('')}
     </select>
     <input class="search" id="gSearch" type="search" placeholder="Pesquisar equipa ou liga..." value="${clean(gQuery)}">
+    ${gQuery?`<button type="button" class="icon-btn" data-clrsearch="g" title="Limpar pesquisa">✕</button>`:''}
   </div>
   <div class="m" style="margin-bottom:8px">${count} jogos encontrados · ponto verde = +EV · <b>carrega num jogo</b> para abrir todas as odds, forma, lesões e comparador de casas.</div>`;
 
@@ -2745,11 +2752,11 @@ function renderJogos(){
 function renderMiniForm(t){
   const f=teamFormStr(t);
   if(!f)return'';
-  return`<span class="mini-form" title="Últimos ${f.length} jogos">${[...f].map(c=>`<i class="mf mf-${c}">${c==='W'?'V':c==='D'?'E':'D'}</i>`).join('')}</span>`;
+  return`<span class="mini-form" title="Últimos ${f.length} jogos (mais recente à esquerda)">${[...f].map(c=>`<i class="mf mf-${c}">${c==='W'?'V':c==='D'?'E':'D'}</i>`).join('')}</span>`;
 }
 function renderFormBadges(formStr){
   if(!formStr)return'<span class="m">Sem registo</span>';
-  return`<div class="form-row">${[...formStr.slice(-5)].map(c=>{
+  return`<div class="form-row" title="Mais recente à esquerda">${[...formStr.slice(-5)].map(c=>{
     const cls=c==='W'?'fb-W':c==='D'?'fb-D':'fb-L';
     const pt=c==='W'?'V':c==='D'?'E':'D';
     return`<span class="fb ${cls}" title="${c==='W'?'Vitória':c==='D'?'Empate':'Derrota'}">${pt}</span>`;
@@ -2802,7 +2809,7 @@ function renderGameExpanded(e, oBtn){
 
     return`<div class="ctx-box">
       <h4 style="display:flex;align-items:center;gap:6px">${teamLogoHtml(label,sp,t.logo,22)}${clean(label)} ${t.rank?`<span class="lg-tag">#${t.rank}</span>`:''}</h4>
-      <div class="m">Registo: <b>${clean(t.record||'—')}</b>${t.splitRec?` · ${isHome?'Casa':'Fora'}: <b>${clean(t.splitRec)}</b>`:''}${t.restLabel?` · <span class="${t.isB2B||t.isCongested?'b2b-pill':''}">${clean(t.restLabel)}</span>`:''}</div>
+      <div class="m">Registo: <b>${clean(t.record||'—')}</b>${t.splitRec?` · ${isHome?'Casa':'Fora'}${t.splitIsU5?' (U5)':''}: <b>${clean(t.splitRec)}</b>`:''}${t.restLabel?` · <span class="${t.isB2B||t.isCongested?'b2b-pill':''}">${clean(t.restLabel)}</span>`:''}</div>
       ${fStr?renderFormBadges(fStr):''}
       ${statsGrid}
       ${recentHtml}
@@ -3071,7 +3078,7 @@ function renderAgentes(){
     const active = activeAgentId === ag.id;
     const rngTxt = ag.strategy?.mode==='combos' ? '4€–8€' : '5€–10€';
     const lrnCnt = (ag.journal||[]).length;
-    const clvTxt = st.clvCount ? ` · CLV ${sgn(st.clvAvg||0)}` : '';
+    const clvTxt = st.clvCount ? ` · <span style="white-space:nowrap">CLV ${sgn(st.clvAvg||0)}</span>` : '';
     return`<button type="button" class="ag-card ${active?'active':''}" style="--ac:${ag.color||'#6366f1'}" data-ag="${ag.id}">
       <div class="ag-head"><span class="ag-name">${ag.icon} ${clean(ag.name)}</span><span class="m" style="color:${pl>=0?'var(--g)':'var(--red)'};font-weight:700">${pl>=0?'+':''}${pl.toFixed(2)}€</span></div>
       <div class="ag-bank num">${(+ag.bankCurrent||100).toFixed(2)}€</div>
@@ -3425,16 +3432,18 @@ function xray(id){
     <p class="m">Prob. base: <b>${pc(l.pBase)}</b> → Calibrada: <b>${pc(l.p)}</b> · EV: <b>${sgn(ev(l.p,l.o))}</b></p>
     ${votes.length?`<div class="m" style="margin-bottom:8px">Aprovada por: ${votes.map(v=>`<span class="lg-tag">${v.icon} ${clean(v.name)}</span>`).join(' ')}</div>`:''}
     ${a?`<div class="ch">${a.map(v=>`<b class="${v>l.line?'h':''}" style="height:${v/mx*100}%" title="${v}"></b>`).join('')}<s style="bottom:${l.line/mx*100}%"></s></div><p class="m">Últimos 15: ${a.join(', ')} (linha ${l.line}).</p>`:''}
-    <div class="act-row">Odd <input id="odd" type="number" step=".01" min="1.01" value="${l.o}" style="width:92px"><button type="button" class="btn-pri" data-s="${id}">Recalcular</button><button type="button" data-a="close">Fechar</button></div>`;
+    <div class="act-row">Odd <input id="odd" type="number" step=".01" min="1.01" value="${l.o}" style="width:92px"><button type="button" class="btn-pri" data-s="${id}">Recalcular</button>${manual[id]?`<button type="button" data-resetodd="${id}">↺ Repor odd</button>`:''}<button type="button" data-a="close">Fechar</button></div>`;
   $('dlg').showModal();
 }
 
 // ---------- Eventos Globais ----------
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-followag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd],[data-jumpres],[data-cview]');
+  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-resetodd],[data-clrsearch],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-followag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd],[data-jumpres],[data-cview]');
   if(!el)return;
   if(el.tagName==='A')e.preventDefault();
   const d=el.dataset,a=d.a;
+  if(d.clrsearch){if(d.clrsearch==='g')gQuery='';else if(d.clrsearch==='lv')lvQuery='';else if(d.clrsearch==='res')resQuery='';render();return}
+  if(d.resetodd){delete manual[d.resetodd];build();render();xray(d.resetodd);return}
   if(d.followag){followAgentBets(d.followag);return}
   if(d.cview){comboView=d.cview;render();return}
   if(d.jumpres!=null){resSport=d.jumpres;tab='Resultados';render();loadFinishedOddsForVisible(24);return}
@@ -3477,7 +3486,7 @@ document.addEventListener('click', e => {
   if(d.ag)activeAgentId=d.ag;
   if(d.sf)simFlt=d.sf;
   if(d.w){const[i,r]=d.w.split(',');bank.bets[i].r=+r;save()}
-  if(d.s){const v=+$('odd').value;if(v>1){manual[d.s]=v;$('dlg').close()}}
+  if(d.s){const v=+$('odd').value;if(v>1.01){manual[d.s]=v;build();render();xray(d.s)}return}
   if(a==='close')$('dlg').close();
   if(a==='closesim'){$('simDlg').close();return}
   if(a==='simslip'){const stEl=$('slipStake');if(stEl&&+stEl.value>0)slipStake=+stEl.value;openSimulationModal();return}
@@ -3981,7 +3990,8 @@ function activeEventIds(){return [...new Set(LEGS.map(l=>l.e))]}
 function allLegsForEvent(e){return [...LEGS.filter(l=>l.e===e),...(EXTRA_LEGS[e]||[])]}
 
 function findMatchedEvents(q){
-  const rawTokens=q.split(' ').filter(t=>t.length>=3&&!STOPWORDS.has(t));
+  const nq=norm(q);
+  const rawTokens=nq.split(' ').filter(t=>t.length>=3&&!STOPWORDS.has(t));
   if(!rawTokens.length)return[];
   const ids=activeEventIds();
   return ids.map(e=>{
@@ -4281,21 +4291,37 @@ function answerAI(raw){
   return`Não encontrei <i>"${clean(raw)}"</i> nos jogos ativos neste momento (pode não haver jogo dessa equipa nas próximas jornadas recolhidas).<div class="m" style="margin-top:6px">Jogos disponíveis agora para testar:</div><div class="adv-actions" style="margin-top:4px">${sample}</div><div class="m" style="margin-top:8px">Também podes perguntar <i>"jogos de hoje"</i>, <i>"resultados ao vivo"</i> ou <i>"avalia o meu boletim"</i>.</div>`;
 }
 
+function summarizeCtxForAi(ctx){
+  if(!ctx)return null;
+  const side = t => t ? ({
+    registo:t.record, rank:t.rank, split:t.splitRec, forma:t.form,
+    ultimosJogos:(t.recentGames||[]).slice(0,5).map(g=>`${g.res} ${g.score} ${g.ha} ${g.opp} (${g.date})`),
+    ultimoOnze:t.startersMatch?`${t.startersMatch}: ${(t.starters||[]).join(', ')}`:(t.starters||[]),
+    impactoMedico:t.injuryImpact?.summary||null,
+    lesoes:(t.injuries||[]).slice(0,6).map(j=>`${j.name} (${j.status}, ${j.impact}${j.statSummary?', '+j.statSummary:''}${j.detail?', '+j.detail:''})`),
+    stats:t.stats||null,
+    descanso:t.restLabel||null,
+  }) : null;
+  return { local:ctx.venue, arbitro:ctx.referee, fonte:ctx.source, h2h:ctx.h2h?.summary||null, casa:side(ctx.home), fora:side(ctx.away) };
+}
+
 async function askGemini(userText){
-  const ctxEvId=findMatchedEvents(userText)[0]?.e || chatState.lastEventId;
-  const focused=ctxEvId && EV[ctxEvId] ? {
-    jogo:game(ctxEvId), liga:LG[ctxEvId], data:TM[ctxEvId],
-    contexto:matchContext[ctxEvId]||null,
-    odds:allLegsForEvent(ctxEvId)
+  const hits=findMatchedEvents(userText);
+  if(hits.length) chatState.lastEventId=hits[0].e;
+  const focusIds=hits.length ? hits.slice(0,2).map(h=>h.e) : (chatState.lastEventId && EV[chatState.lastEventId] ? [chatState.lastEventId] : []);
+  const focused=focusIds.map(id=>({
+    jogo:game(id), liga:LG[id], data:TM[id],
+    contexto:summarizeCtxForAi(matchContext[id]),
+    odds:allLegsForEvent(id)
       .sort((a,b)=>((b.p>=.22&&b.o<=4.5)?1:0)-((a.p>=.22&&a.o<=4.5)?1:0)||b.p-a.p)
-      .slice(0,12).map(l=>({mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1),ref:l.refSource}))
-  }:null;
+      .slice(0,10).map(l=>({mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1),ref:l.refSource}))
+  }));
   const slipLegs=[...slipSel].map(id=>findLeg(id)).filter(Boolean).map(l=>({jogo:game(l.e),mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1)}));
-  const topEv=LEGS.filter(l=>l.p>=.28&&l.o<=4.2).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,8).map(l=>({jogo:game(l.e),liga:LG[l.e],mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1)}));
-  const favoritosSeguros=LEGS.filter(l=>l.p>=.60&&l.o<=1.75).sort((a,b)=>b.p-a.p).slice(0,6).map(l=>({jogo:game(l.e),liga:LG[l.e],mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1)}));
+  const topEv=LEGS.filter(l=>l.p>=.28&&l.o<=4.2).sort((a,b)=>ev(b.p,b.o)-ev(a.p,a.o)).slice(0,6).map(l=>({jogo:game(l.e),liga:LG[l.e],mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1)}));
+  const favoritosSeguros=LEGS.filter(l=>l.p>=.60&&l.o<=1.75).sort((a,b)=>b.p-a.p).slice(0,5).map(l=>({jogo:game(l.e),liga:LG[l.e],mkt:l.mkt,odd:l.o,prob:+(l.p*100).toFixed(1),ev:+(ev(l.p,l.o)*100).toFixed(1)}));
   const agSummary=getActiveAgents().map(a=>({nome:a.name,banca:a.bankCurrent,G:a.stats?.greens||0,R:a.stats?.reds||0,emJogo:a.stats?.pending||0}));
-  const liveSummary=liveScores.filter(m=>m.state==='in'||m.state==='post').slice(0,15).map(m=>({liga:m.league,jogo:`${m.home} vs ${m.away}`,placar:`${m.homeScore}-${m.awayScore}`,estado:m.statusText}));
-  const sys=`És o Consultor IA do site Prognostik. Responde sempre em português europeu, direto, útil e variado (não repitas sempre as mesmas apostas). Usa apenas os dados reais fornecidos em JSON abaixo; se uma equipa/árbitro/dado não estiver presente, diz claramente que não está disponível. REGRA CRÍTICA: Nunca recomendes como 'melhor aposta' ou 'aposta segura' um underdog extremo com probabilidade abaixo de 25% (ex.: odds @8–@30), mesmo que tenha odd alta. Explica claramente quem é o favorito real e sugere mercados jogáveis (vencedor, handicap/spread, totais de golos/pontos ou hipótese dupla). Lembra brevemente o risco quando oportuno.\nDados atuais: ${JSON.stringify({jogoFocado:focused,boletimAtual:slipLegs,favoritosSeguros,topValor:topEv,agentes:agSummary,resultadosAoVivo:liveSummary,totalJogos:activeEventIds().length})}`;
+  const liveSummary=liveScores.filter(m=>m.state==='in'||m.state==='post').slice(0,10).map(m=>({liga:m.league,jogo:`${m.home} vs ${m.away}`,placar:`${m.homeScore}-${m.awayScore}`,estado:m.statusText}));
+  const sys=`És o Consultor IA do site Prognostik. Responde sempre em português europeu, direto, útil e variado (não repitas sempre as mesmas apostas). Usa apenas os dados reais fornecidos em JSON abaixo; menciona SEMPRE as lesões críticas, forma e odds quando existirem em jogosFocados. Se uma equipa/árbitro/dado não estiver presente, diz claramente que não está disponível. REGRA CRÍTICA: Nunca recomendes como 'melhor aposta' ou 'aposta segura' um underdog extremo com probabilidade abaixo de 25% (ex.: odds @8–@30). Explica claramente quem é o favorito real e sugere mercados jogáveis (vencedor, handicap/spread, totais, 1X/X2 ou DNB).\nDados atuais: ${JSON.stringify({jogosFocados:focused,boletimAtual:slipLegs,favoritosSeguros,topValor:topEv,agentes:agSummary,resultadosAoVivo:liveSummary,totalJogos:activeEventIds().length})}`;
   const contents=[...chatState.history.slice(-6).map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.text}]})),{role:'user',parts:[{text:userText}]}];
   let txt='';
   if(canUseProxy()){

@@ -1059,8 +1059,10 @@ export function reviewAllAgents(agentsState, sim, settledNow = [], now = Date.no
       entry.voids += prev.voids;
       entry.pnl = +(entry.pnl + prev.pnl).toFixed(2);
       const isQuietLesson = (l) => /Sem apostas liquidadas/i.test(l);
+      const isDynamicSnapshot = (l) => /^(Calibração:|\d+\/\d+ apostas resolvidas|Brier IA |CLV médio:)/i.test(l);
       const isQuietChange = (c) => /^Estratégia mantida\.$/i.test(c);
-      const mergedLessons = [...new Set([...lessons.filter((l) => !isQuietLesson(l)), ...(prev.lessons || []).filter((l) => !isQuietLesson(l))])];
+      const prevReal = (prev.lessons || []).filter((l) => !isQuietLesson(l) && !isDynamicSnapshot(l));
+      const mergedLessons = [...new Set([...lessons.filter((l) => !isQuietLesson(l)), ...prevReal])];
       const mergedChanges = [...new Set([...changes.filter((c) => !isQuietChange(c)), ...(prev.changes || []).filter((c) => !isQuietChange(c))])];
       entry.lessons = mergedLessons.length ? mergedLessons.slice(0, 8) : ['Sem apostas liquidadas hoje ainda.'];
       entry.changes = mergedChanges.length ? mergedChanges.slice(0, 8) : ['Estratégia mantida.'];

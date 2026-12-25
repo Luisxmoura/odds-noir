@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs, sgTeamMatch, sortLastFiveNewest, normalizeMatchScore, classifySoccerInjury } from './fetch_odds.mjs';
+import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs, sgTeamMatch, sortLastFiveNewest, normalizeMatchScore, classifySoccerInjury, summarizeInjuryImpact } from './fetch_odds.mjs';
 import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake, computeAgentMerit } from './agents.mjs';
 import { buildAlertMessages, sendTelegramAlert } from './notify_telegram.mjs';
 
@@ -401,4 +401,15 @@ test('contexto futebol: sgTeamMatch sem colisões, ordem mais recente, score de 
   assert.equal(saka.impact, 'alto');
   assert.equal(saka.role, 'Estrela / Titular-chave');
   assert.equal(saka.impactPts, 2.4);
+  const imp = summarizeInjuryImpact([{ name: 'Bukayo Saka', status: 'Out', statSummary: '596 min · 3G · 0A', ...saka }]);
+  assert.equal(imp.level, 'alto', '1 estrela OUT deve ter impacto alto');
+
+  // Merge de diário no mesmo dia não deve duplicar linhas dinâmicas (Calibração / Brier IA / CLV médio)
+  const now = Date.now();
+  const st = createEmptyAgentsState();
+  const ag = st.agents[0];
+  reviewAllAgents(st, { picks: [], tickets: [] }, [], now);
+  reviewAllAgents(st, { picks: [], tickets: [] }, [], now + 60000);
+  const dynCnt = ag.journal[0].lessons.filter((l) => /apostas resolvidas nos últimos 30 dias/i.test(l)).length;
+  assert.equal(dynCnt, 1, 'não deve duplicar linhas dinâmicas no mesmo dia');
 });
