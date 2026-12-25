@@ -2796,7 +2796,7 @@ function renderGameExpanded(e, oBtn){
     }
     const statsGrid = cells.length ? `<div class="stat-mini-grid">${cells.map(([k,v])=>`<div class="stat-mini"><span>${k}</span><b>${clean(v)}</b></div>`).join('')}</div>` : '';
     const startersHtml = (t.starters?.length || t.leaders?.length)
-      ? `<div class="starters-box">${t.leaders?.length?`<div><b>⭐ Líderes:</b> ${t.leaders.map(x=>`${clean(x.name)} (${clean(x.value)})`).join(' · ')}</div>`:''}${t.starters?.length?`<div><b>👥 Último ${sp==='B'?'cinco':'onze'}:</b> ${t.starters.slice(0,sp==='B'?5:11).map(clean).join(', ')}</div>`:''}</div>`
+      ? `<div class="starters-box">${t.leaders?.length?`<div><b>⭐ Líderes:</b> ${t.leaders.map(x=>`${clean(x.name)} (${clean(x.value)})`).join(' · ')}</div>`:''}${t.starters?.length?`<div><b>👥 Último ${sp==='B'?'cinco':'onze'}${t.startersMatch?` <span class="m" style="font-weight:500">(${clean(t.startersMatch)})</span>`:''}:</b> ${t.starters.slice(0,sp==='B'?5:11).map(clean).join(', ')}</div>`:''}</div>`
       : '';
     const impLbl = imp.level==='alto'?'🔴 Impacto Alto':imp.level==='medio'?'🟡 Impacto Mod.':imp.level==='baixo'?'🟢 Baixo impacto':'✅ OK';
 

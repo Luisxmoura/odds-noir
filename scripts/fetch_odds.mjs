@@ -917,6 +917,10 @@ function sgNorm(s) {
     .replace(/ath\.?\s*bilbao|athletic club/g, 'athletic bilbao')
     .replace(/atl\.?\s*madrid|atletico de madrid/g, 'atletico madrid')
     .replace(/r\.?\s*sociedad/g, 'real sociedad')
+    .replace(/man\s*utd|man\s*united/g, 'manchester united')
+    .replace(/man\s*city/g, 'manchester city')
+    .replace(/nott(?:'?m|ingham)?\s*forest/g, 'nottingham forest')
+    .replace(/\bspurs\b/g, 'tottenham')
     .replace(/r\.?\s*betis/g, 'real betis')
     .replace(/inter milan|internazionale/g, 'inter')
     .replace(/ac milan/g, 'milan')
@@ -939,17 +943,105 @@ function sgNorm(s) {
     .trim();
 }
 
-function sgTeamMatch(a, b) {
-  if (namesMatch(a, b)) return true;
+const GENERIC_TEAM_WORDS = new Set([
+  'united', 'city', 'town', 'rovers', 'wanderers', 'albion', 'athletic', 'atletico',
+  'sporting', 'olympique', 'saint', 'royal', 'union', 'racing', 'manchester',
+  'milan', 'madrid', 'sheffield', 'bristol', 'stade', 'borussia', 'eintracht',
+  'county', 'forest', 'villa', 'hotspur', 'olympic', 'inter', 'real', 'red',
+  'west', 'east', 'north', 'south', 'new', 'old', 'portivo', 'deportivo',
+]);
+const CONFLICT_SUFFIXES = ['united', 'city', 'rovers', 'wanderers', 'county', 'town', 'albion', 'wednesday'];
+
+export function sgTeamMatch(a, b) {
   const na = sgNorm(a);
   const nb = sgNorm(b);
   if (!na || !nb) return false;
   if (na === nb) return true;
-  if (na.length >= 4 && nb.includes(na)) return true;
-  if (nb.length >= 4 && na.includes(nb)) return true;
-  const A = na.split(' ').filter((w) => w.length >= 4);
-  const B = nb.split(' ').filter((w) => w.length >= 4);
-  return A.some((w) => B.includes(w));
+  const A = na.split(' ').filter(Boolean);
+  const B = nb.split(' ').filter(Boolean);
+  // Evitar colisões entre equipas da mesma cidade com sufixos distintos (ex.: Man United vs Man City, Hull City vs Man City)
+  for (const sfx of CONFLICT_SUFFIXES) {
+    const ha = A.includes(sfx);
+    const hb = B.includes(sfx);
+    if (ha && !hb && B.some((w) => CONFLICT_SUFFIXES.includes(w))) return false;
+    if (hb && !ha && A.some((w) => CONFLICT_SUFFIXES.includes(w))) return false;
+  }
+  const [sh, lg] = A.length <= B.length ? [A, B] : [B, A];
+  if (sh.length >= 2 && sh.every((w) => lg.includes(w))) return true;
+  if (sh.length === 1) {
+    const w = sh[0];
+    if (w.length >= 4 && !GENERIC_TEAM_WORDS.has(w) && lg.includes(w)) {
+      // Garantir que não é um falso positivo curto dentro de outro clube muito diferente se o nome longo tiver sufixo de cidade conflituoso
+      return true;
+    }
+    return false;
+  }
+  // Para nomes compostos diferentes, exigir pelo menos 1 palavra distintiva (não genérica, >=5 letras) em comum
+  // e nenhuma colisão de cidade/identidade
+  const distA = A.filter((w) => w.length >= 5 && !GENERIC_TEAM_WORDS.has(w));
+  const distB = B.filter((w) => w.length >= 5 && !GENERIC_TEAM_WORDS.has(w));
+  if (distA.length && distB.length) {
+    const shared = distA.filter((w) => distB.includes(w));
+    if (shared.length > 0 && shared.length === Math.min(distA.length, distB.length)) return true;
+  }
+  return false;
+}
+
+export function sortLastFiveNewest(events) {
+  return [...(Array.isArray(events) ? events : [])].sort(
+    (a, b) => (Date.parse(b?.gameDate || 0) || 0) - (Date.parse(a?.gameDate || 0) || 0)
+  );
+}
+
+export function normalizeMatchScore(ev) {
+  const gr = String(ev?.gameResult || '').toUpperCase();
+  const sc = String(ev?.score || '').trim();
+  const m = sc.match(/(\d+)\s*-\s*(\d+)/);
+  if (m) {
+    const a = Number(m[1]), b = Number(m[2]);
+    if (Number.isFinite(a) && Number.isFinite(b)) {
+      const hi = Math.max(a, b), lo = Math.min(a, b);
+      const myG = gr === 'W' ? hi : gr === 'L' ? lo : a;
+      const opG = gr === 'W' ? lo : gr === 'L' ? hi : b;
+      return { myG, opG, score: `${myG}-${opG}`, gr: gr || (myG > opG ? 'W' : myG < opG ? 'L' : 'D') };
+    }
+  }
+  return { myG: null, opG: null, score: sc, gr: gr || 'D' };
+}
+
+export function classifySoccerInjury({ gp = 0, goals = 0, assists = 0, minutes = 0, pos = '', status = 'Out', chance = null, isLeader = false, isStarter = false }) {
+  const ga = (Number(goals) || 0) + (Number(assists) || 0);
+  const g = Number(gp) || 0;
+  const mins = Number(minutes) || 0;
+  let sev = 1.0;
+  if (/questionable|doubt|day-to-day/i.test(status)) {
+    if (chance != null && Number.isFinite(Number(chance))) {
+      const c = Number(chance);
+      sev = c <= 25 ? 0.8 : c <= 50 ? 0.55 : 0.25;
+    } else {
+      sev = 0.45;
+    }
+  }
+  let role = 'Suplente / Baixo impacto';
+  let impact = 'baixo';
+  let base = 0.3;
+  if (
+    isLeader ||
+    ga >= 4 ||
+    (g >= 4 && ga / g >= 0.35) ||
+    (mins >= 450 && ga >= 2) ||
+    (mins >= 900 && (ga >= 1 || pos === 'G')) ||
+    (g >= 10 && (ga >= 2 || pos === 'G'))
+  ) {
+    role = 'Estrela / Titular-chave';
+    impact = 'alto';
+    base = 2.4;
+  } else if (isStarter || g >= 6 || ga >= 1 || mins >= 350) {
+    role = 'Titular / Rotação';
+    impact = 'medio';
+    base = 1.2;
+  }
+  return { role, impact, impactPts: +(base * sev).toFixed(2) };
 }
 
 function summarizeInjuryImpact(injuries) {
@@ -1010,20 +1102,7 @@ async function fetchSportsGamblerInjuries(sportKeys) {
             const assists = parseInt(pick('inj-assist'), 10) || 0;
             const detail = pick('inj-info').slice(0, 50);
             const returnDate = pick('inj-return').slice(0, 16);
-            const sev = status === 'Questionable' ? 0.45 : 1.0;
-            const ga = goals + assists;
-            let role = 'Suplente / Baixo impacto';
-            let impact = 'baixo';
-            let base = 0.3;
-            if (ga >= 4 || (gp >= 10 && (ga >= 2 || pos === 'G'))) {
-              role = 'Estrela / Titular-chave';
-              impact = 'alto';
-              base = 2.4;
-            } else if (gp >= 6 || ga >= 1) {
-              role = 'Titular / Rotação';
-              impact = 'medio';
-              base = 1.2;
-            }
+            const cls = classifySoccerInjury({ gp, goals, assists, pos, status });
             injuries.push({
               name,
               pos,
@@ -1034,9 +1113,7 @@ async function fetchSportsGamblerInjuries(sportKeys) {
               goals,
               assists,
               statSummary: `${gp}j · ${goals}G · ${assists}A`,
-              role,
-              impact,
-              impactPts: +(base * sev).toFixed(2),
+              ...cls,
             });
           }
           if (teamName) teams.push({ teamName, injuries: injuries.slice(0, 10) });
@@ -1049,6 +1126,61 @@ async function fetchSportsGamblerInjuries(sportKeys) {
     })
   );
   return out;
+}
+
+async function fetchFplEplInjuries() {
+  try {
+    const res = await fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(9000),
+    });
+    if (!res.ok) {
+      console.warn(`[AVISO] FPL API devolveu HTTP ${res.status}.`);
+      return [];
+    }
+    const d = await res.json();
+    const posMap = { 1: 'G', 2: 'D', 3: 'M', 4: 'F' };
+    const teamById = Object.fromEntries((d?.teams || []).map((t) => [t.id, t.name]));
+    const byTeam = {};
+    for (const p of d?.elements || []) {
+      if (!['i', 'd', 's'].includes(p.status)) continue;
+      const tn = teamById[p.team];
+      if (!tn) continue;
+      const status = p.status === 's' ? 'Suspended' : p.status === 'd' ? 'Questionable' : 'Out';
+      const pos = posMap[p.element_type] || '';
+      const mins = Number(p.minutes) || 0;
+      const goals = Number(p.goals_scored) || 0;
+      const assists = Number(p.assists) || 0;
+      const chance = p.chance_of_playing_next_round;
+      const name = `${p.first_name || ''} ${p.second_name || ''}`.trim() || p.web_name || 'Jogador';
+      const detailRaw = String(p.news || '').trim();
+      const retMatch = detailRaw.match(/Expected back\s+([A-Za-z0-9 ]+)/i);
+      const cls = classifySoccerInjury({ gp: Math.round(mins / 75), goals, assists, minutes: mins, pos, status, chance });
+      (byTeam[tn] ||= []).push({
+        name,
+        pos,
+        status,
+        chance: chance != null ? Number(chance) : null,
+        detail: detailRaw.slice(0, 60),
+        returnDate: retMatch ? retMatch[1].trim() : null,
+        minutes: mins,
+        goals,
+        assists,
+        statSummary: `${mins} min · ${goals}G · ${assists}A`,
+        ...cls,
+        source: 'FPL',
+      });
+    }
+    const teams = Object.entries(byTeam).map(([teamName, injuries]) => ({
+      teamName,
+      injuries: injuries.sort((a, b) => (b.impactPts || 0) - (a.impactPts || 0)).slice(0, 10),
+    }));
+    console.log(`[MÉDICO] FPL Oficial EPL: ${teams.length} equipas carregadas.`);
+    return teams;
+  } catch (err) {
+    console.warn(`[AVISO] FPL API indisponível: ${redact(err.message || err)}`);
+    return [];
+  }
 }
 
 async function fetchNbaPlayerStatsMap() {
@@ -1405,13 +1537,15 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
 
   const l5Groups = Array.isArray(sum?.lastFiveGames) ? sum.lastFiveGames : [];
   const l5 = l5Groups.find((g) => sgTeamMatch(g?.team?.displayName || g?.team?.shortDisplayName || '', teamName));
+  const sortedL5 = sortLastFiveNewest(l5?.events).slice(0, 5);
   const last5 = [];
   const recentGames = [];
   let sumF = 0, sumA = 0, cntS = 0, csCnt = 0, bttsCnt = 0;
   let splW = 0, splD = 0, splL = 0;
-  for (const ev of (l5?.events || []).slice(0, 5)) {
-    const gr = String(ev?.gameResult || '').toUpperCase();
-    const sc = String(ev?.score || '').trim();
+  for (const ev of sortedL5) {
+    const nm = normalizeMatchScore(ev);
+    const gr = nm.gr;
+    const sc = nm.score;
     const opp = String(ev?.opponent?.displayName || ev?.opponent?.abbreviation || '').slice(0, 24);
     const ha = ev?.atVs === '@' ? '@' : 'vs';
     const dt = fmtShortDate(ev?.gameDate);
@@ -1425,23 +1559,17 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
       else if (gr === 'D') splD++;
       else if (gr === 'L') splL++;
     }
-    const m = sc.match(/(\d+)\s*-\s*(\d+)/);
-    if (m) {
-      const a = Number(m[1]), b = Number(m[2]);
-      if (Number.isFinite(a) && Number.isFinite(b)) {
-        const hi = Math.max(a, b), lo = Math.min(a, b);
-        const myG = gr === 'W' ? hi : gr === 'L' ? lo : a;
-        const opG = gr === 'W' ? lo : gr === 'L' ? hi : b;
-        sumF += myG;
-        sumA += opG;
-        if (opG === 0) csCnt++;
-        if (myG > 0 && opG > 0) bttsCnt++;
-        cntS += 1;
-      }
+    if (nm.myG != null && nm.opG != null) {
+      sumF += nm.myG;
+      sumA += nm.opG;
+      if (nm.opG === 0) csCnt++;
+      if (nm.myG > 0 && nm.opG > 0) bttsCnt++;
+      cntS += 1;
     }
   }
   if (!form && recentGames.length) {
-    form = recentGames.map((g) => g.res).filter((r) => /[WDL]/.test(r)).join('') || null;
+    // Forma cronológica padrão: mais antigo -> mais recente (último jogo à direita)
+    form = [...recentGames].reverse().map((g) => g.res).filter((r) => /[WDL]/.test(r)).join('') || null;
   }
   const computedSplit = splitRec || (splW + splD + splL >= 2 ? (isNba ? `${splW}-${splL}` : `${splW}-${splD}-${splL}`) : null);
 
@@ -1478,19 +1606,44 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
       return { name: nm, pos, status, detail, returnDate, statSummary, role, impact, impactPts: +(base * sev).toFixed(2) };
     });
 
-  // Para futebol, usar o boletim médico do SportsGambler quando a ESPN não tem baixas
+  // Para futebol, fundir FPL oficial (primário na EPL) + SportsGambler (complementar, todas as 9 ligas)
   const sgTeam = !isNba ? extra.sgTeam : null;
-  if (!injuries.length && sgTeam?.injuries?.length) {
+  const fplTeam = !isNba ? extra.fplTeam : null;
+  if (!isNba && !injuries.length && (fplTeam?.injuries?.length || sgTeam?.injuries?.length)) {
     const starterSet = new Set((extra.starters || []).map((n) => normName(n)));
-    injuries = sgTeam.injuries.slice(0, 8).map((j) => {
-      const isKey = leaderNames.has(normName(j.name));
-      const isStarter = starterSet.has(normName(j.name));
-      let { role, impact, impactPts } = j;
-      const sev = /questionable/i.test(j.status) ? 0.45 : 1.0;
-      if (isKey && impact !== 'alto') { role = 'Estrela / Titular-chave'; impact = 'alto'; impactPts = +(2.4 * sev).toFixed(2); }
-      else if (isStarter && impact === 'baixo') { role = 'Titular / Rotação'; impact = 'medio'; impactPts = +(1.2 * sev).toFixed(2); }
-      return { ...j, role, impact, impactPts };
-    });
+    const seen = new Set();
+    const merged = [];
+    for (const srcList of [fplTeam?.injuries || [], sgTeam?.injuries || []]) {
+      for (const j of srcList) {
+        const kn = normName(j.name);
+        if (!kn || seen.has(kn)) continue;
+        // Evitar duplicado por último nome + inicial (ex.: "Gabriel Martinelli Silva" vs "Gabriel Martinelli")
+        const parts = kn.split(' ');
+        const firstLast = parts.length >= 2 ? `${parts[0][0]}:${parts.at(-1).replace(/(.)\1+/g, '$1')}` : kn;
+        const firstCol = parts.length >= 2 ? `${parts[0].replace(/(.)\1+/g, '$1')}:${parts.at(-1).replace(/(.)\1+/g, '$1')}` : kn;
+        const shortKey = parts.length >= 2 ? `${parts[0]}:${parts[1]}` : kn;
+        if (seen.has(shortKey) || seen.has(firstLast) || seen.has(firstCol)) continue;
+        seen.add(kn);
+        seen.add(shortKey);
+        seen.add(firstLast);
+        seen.add(firstCol);
+        const isKey = leaderNames.has(kn);
+        const isStarter = starterSet.has(kn);
+        const cls = classifySoccerInjury({
+          gp: j.gp || Math.round((j.minutes || 0) / 75),
+          goals: j.goals || 0,
+          assists: j.assists || 0,
+          minutes: j.minutes || 0,
+          pos: j.pos || '',
+          status: j.status || 'Out',
+          chance: j.chance ?? null,
+          isLeader: isKey,
+          isStarter,
+        });
+        merged.push({ ...j, ...cls });
+      }
+    }
+    injuries = merged.sort((a, b) => (b.impactPts || 0) - (a.impactPts || 0)).slice(0, 8);
   }
   const injuryImpact = summarizeInjuryImpact(injuries);
 
@@ -1521,6 +1674,7 @@ function parseEspnTeamStats(comp, sum, teamName, isHome, extra = {}) {
     stats,
     leaders,
     starters: extra.starters || [],
+    startersMatch: extra.startersMatch || null,
     ...restInfo,
     injuries,
     injuryImpact,
@@ -1615,8 +1769,10 @@ async function fetchMatchContext(events) {
   const capped = matched.slice(0, 140);
   const soccerKeys = capped.filter((m) => m.ev.sport_key.startsWith('soccer_')).map((m) => m.ev.sport_key);
   const hasNba = capped.some((m) => m.ev.sport_key === 'basketball_nba');
-  const [sgByLeague, nbaPlayerMap] = await Promise.all([
+  const hasEpl = capped.some((m) => m.ev.sport_key === 'soccer_epl');
+  const [sgByLeague, fplEplList, nbaPlayerMap] = await Promise.all([
     fetchSportsGamblerInjuries(soccerKeys),
+    hasEpl ? fetchFplEplInjuries() : Promise.resolve([]),
     hasNba ? fetchNbaPlayerStatsMap() : Promise.resolve(new Map()),
   ]);
 
@@ -1651,7 +1807,7 @@ async function fetchMatchContext(events) {
       if (aComp?.team?.id) nbaTeamIds.add(String(aComp.team.id));
     } else if (ev.sport_key.startsWith('soccer_') && Array.isArray(sum?.lastFiveGames)) {
       for (const grp of sum.lastFiveGames) {
-        for (const pe of (grp?.events || []).slice(0, 3)) {
+        for (const pe of sortLastFiveNewest(grp?.events).slice(0, 3)) {
           if (pe?.id) pastSoccerJobs.set(`${hit.espnPath}:${pe.id}`, { path: hit.espnPath, id: String(pe.id) });
         }
       }
@@ -1684,9 +1840,10 @@ async function fetchMatchContext(events) {
 
   const buildSoccerDeepStats = (espnPath, sum, teamName) => {
     const l5 = (sum?.lastFiveGames || []).find((g) => sgTeamMatch(g?.team?.displayName || g?.team?.shortDisplayName || '', teamName));
-    const evs = (l5?.events || []).slice(0, 3);
+    const evs = sortLastFiveNewest(l5?.events).slice(0, 3);
     let sotF = 0, sotA = 0, shF = 0, shA = 0, poss = 0, corn = 0, pass = 0, n = 0, pN = 0;
     let starters = [];
+    let startersMatch = null;
     for (const pe of evs) {
       const psum = pe?.id ? pastSoccerCache.get(`${espnPath}:${pe.id}`) : null;
       if (!psum) continue;
@@ -1715,6 +1872,12 @@ async function fetchMatchContext(events) {
         const mr = psum.rosters.find((r) => sgTeamMatch(r?.team?.displayName || '', teamName));
         if (mr?.roster?.length) {
           starters = mr.roster.filter((p) => p.starter).map((p) => p?.athlete?.displayName || p?.athlete?.shortName || '').filter(Boolean).slice(0, 11);
+          if (starters.length) {
+            const oppNm = String(pe?.opponent?.displayName || pe?.opponent?.abbreviation || '').slice(0, 24);
+            const ha = pe?.atVs === '@' ? '@' : 'vs';
+            const dt = fmtShortDate(pe?.gameDate);
+            startersMatch = `${ha} ${oppNm}${dt ? ` · ${dt}` : ''}`.trim();
+          }
         }
       }
     }
@@ -1730,6 +1893,7 @@ async function fetchMatchContext(events) {
         sample: n,
       } : {},
       starters,
+      startersMatch,
     };
   };
 
@@ -1744,16 +1908,23 @@ async function fetchMatchContext(events) {
     const sgList = sgByLeague[ev.sport_key] || [];
     const sgHome = sgList.find((t) => sgTeamMatch(t.teamName, ev.home_team)) || null;
     const sgAway = sgList.find((t) => sgTeamMatch(t.teamName, ev.away_team)) || null;
-    const hSoc = !isNba ? buildSoccerDeepStats(hit.espnPath, sum, ev.home_team) : { deep: {}, starters: [] };
-    const aSoc = !isNba ? buildSoccerDeepStats(hit.espnPath, sum, ev.away_team) : { deep: {}, starters: [] };
+    const fplHome = ev.sport_key === 'soccer_epl' ? (fplEplList.find((t) => sgTeamMatch(t.teamName, ev.home_team)) || null) : null;
+    const fplAway = ev.sport_key === 'soccer_epl' ? (fplEplList.find((t) => sgTeamMatch(t.teamName, ev.away_team)) || null) : null;
+    const hSoc = !isNba ? buildSoccerDeepStats(hit.espnPath, sum, ev.home_team) : { deep: {}, starters: [], startersMatch: null };
+    const aSoc = !isNba ? buildSoccerDeepStats(hit.espnPath, sum, ev.away_team) : { deep: {}, starters: [], startersMatch: null };
 
     const h2h = extractH2hFromSummary(sum, ev.home_team, ev.away_team);
     const kickoffMs = Date.parse(ev.commence_time);
+    const srcLabel = isNba
+      ? 'ESPN'
+      : (fplHome || fplAway)
+        ? 'ESPN + FPL + Boletim Médico'
+        : (sgHome || sgAway ? 'ESPN + Boletim Médico' : 'ESPN');
 
     matches[String(ev.id)] = {
       venue,
       referee,
-      source: isNba ? 'ESPN' : (sgHome || sgAway ? 'ESPN + Boletim Médico' : 'ESPN'),
+      source: srcLabel,
       h2h,
       home: parseEspnTeamStats(homeComp, sum, ev.home_team, true, {
         isNba,
@@ -1762,7 +1933,9 @@ async function fetchMatchContext(events) {
         nbaTeamStats: isNba ? nbaStatsCache.get(String(homeComp?.team?.id || '')) : null,
         soccerDeepStats: hSoc.deep,
         starters: hSoc.starters,
+        startersMatch: hSoc.startersMatch,
         sgTeam: sgHome,
+        fplTeam: fplHome,
       }),
       away: parseEspnTeamStats(awayComp, sum, ev.away_team, false, {
         isNba,
@@ -1771,7 +1944,9 @@ async function fetchMatchContext(events) {
         nbaTeamStats: isNba ? nbaStatsCache.get(String(awayComp?.team?.id || '')) : null,
         soccerDeepStats: aSoc.deep,
         starters: aSoc.starters,
+        startersMatch: aSoc.startersMatch,
         sgTeam: sgAway,
+        fplTeam: fplAway,
       }),
     };
   }

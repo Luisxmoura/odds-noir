@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs } from './fetch_odds.mjs';
+import { gradeOutcome as g, namesMatch as n, buildDailyFiveCombos, pruneCombosHistory, updateAgentClosingLines, extractCandidateLegs, sgTeamMatch, sortLastFiveNewest, normalizeMatchScore, classifySoccerInjury } from './fetch_odds.mjs';
 import { createEmptyAgentsState, selectAgentPicks, reviewAllAgents, computeContextAdjustment, computeDynamicStake, computeAgentMerit } from './agents.mjs';
 import { buildAlertMessages, sendTelegramAlert } from './notify_telegram.mjs';
 
@@ -370,4 +370,35 @@ test('cérebro IA: gradiente L2 nos pilares, shadow learning deduplicado, spread
   assert.ok(cands.some((c) => c.market === 'spreads' && c.line === -5.5));
   const merit = computeAgentMerit(bk);
   assert.ok(merit >= 0.75 && merit <= 1.50);
+});
+
+test('contexto futebol: sgTeamMatch sem colisões, ordem mais recente, score de derrotas e estrela lesionada', () => {
+  // Colisões perigosas bloqueadas
+  assert.ok(!sgTeamMatch('Manchester United', 'Manchester City'));
+  assert.ok(!sgTeamMatch('Manchester United', 'West Ham United'));
+  assert.ok(!sgTeamMatch('Hull City', 'Manchester City'));
+  assert.ok(!sgTeamMatch('Sheffield United', 'Manchester United'));
+  // Matches reais permitidos
+  assert.ok(sgTeamMatch('Tottenham Hotspur', 'Tottenham'));
+  assert.ok(sgTeamMatch('Man Utd', 'Manchester United'));
+  assert.ok(sgTeamMatch('Man City', 'Manchester City'));
+  assert.ok(sgTeamMatch('Arsenal', 'Arsenal'));
+
+  // Ordenação decrescente (mais recente primeiro)
+  const sorted = sortLastFiveNewest([
+    { id: 'old', gameDate: '2026-12-02T20:00Z' },
+    { id: 'new', gameDate: '2026-12-20T16:30Z' },
+    { id: 'mid', gameDate: '2026-12-09T20:00Z' },
+  ]);
+  assert.deepEqual(sorted.map((x) => x.id), ['new', 'mid', 'old']);
+
+  // Normalização de score em derrota (ex.: 4-2 com L -> 2-4 na perspetiva da equipa)
+  assert.deepEqual(normalizeMatchScore({ gameResult: 'L', score: '4-2' }), { myG: 2, opG: 4, score: '2-4', gr: 'L' });
+  assert.deepEqual(normalizeMatchScore({ gameResult: 'W', score: '3-2' }), { myG: 3, opG: 2, score: '3-2', gr: 'W' });
+
+  // Estrela lesionada (ex.: Bukayo Saka 7j · 3G / 596 min) deve ser impacto alto!
+  const saka = classifySoccerInjury({ gp: 7, goals: 3, assists: 0, minutes: 596, pos: 'F', status: 'Out' });
+  assert.equal(saka.impact, 'alto');
+  assert.equal(saka.role, 'Estrela / Titular-chave');
+  assert.equal(saka.impactPts, 2.4);
 });
