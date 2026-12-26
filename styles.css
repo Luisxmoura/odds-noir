@@ -582,13 +582,14 @@ html[data-theme="light"] .agent-spotlight{
 .btn-install[hidden]{display:none}
 img.emj{
   display:inline-block;
-  width:1.18em;height:1.18em;
-  vertical-align:-0.2em;
-  margin:0 .04em;
+  width:1.32em;height:1.32em;
+  vertical-align:-0.26em;
+  margin:0 .05em;
   object-fit:contain;
   pointer-events:none;
   user-select:none;
   flex-shrink:0;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.25));
 }
 
 /* ---------- Match Center Modal (Ao Vivo & Resultados) ---------- */

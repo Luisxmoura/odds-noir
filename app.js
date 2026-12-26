@@ -5276,28 +5276,133 @@ if ($('installBtn')) $('installBtn').onclick = triggerPwaInstall;
 if ($('cfgInstallBtn')) $('cfgInstallBtn').onclick = triggerPwaInstall;
 syncInstallUi();
 
-// ---------- Emojis 3D Realistas (Apple 64px via jsDelivr + cache offline no SW) ----------
-const EMOJI_CDN = 'https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/';
+// ---------- Ícones 3D Ultra-Realistas (Microsoft Fluent 3D + fallback Apple + cache offline) ----------
+const FLUENT_3D_CDN = 'https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/';
+const EMOJI_FALLBACK_CDN = 'https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/';
+const FLUENT_3D_MAP = {
+  '📲':'Mobile phone with arrow/3D/mobile_phone_with_arrow_3d.png',
+  '⚡':'High voltage/3D/high_voltage_3d.png',
+  '🌗':'Last quarter moon/3D/last_quarter_moon_3d.png',
+  '⚙':'Gear/3D/gear_3d.png',
+  '✨':'Sparkles/3D/sparkles_3d.png',
+  '🗑':'Wastebasket/3D/wastebasket_3d.png',
+  '📡':'Satellite antenna/3D/satellite_antenna_3d.png',
+  '💎':'Gem stone/3D/gem_stone_3d.png',
+  '⚽':'Soccer ball/3D/soccer_ball_3d.png',
+  '🏀':'Basketball/3D/basketball_3d.png',
+  '🛡':'Shield/3D/shield_3d.png',
+  '🤖':'Robot/3D/robot_3d.png',
+  '🏆':'Trophy/3D/trophy_3d.png',
+  '🎯':'Bullseye/3D/bullseye_3d.png',
+  '🟢':'Green circle/3D/green_circle_3d.png',
+  '🔴':'Red circle/3D/red_circle_3d.png',
+  '🎾':'Tennis/3D/tennis_3d.png',
+  '🎟':'Admission tickets/3D/admission_tickets_3d.png',
+  '🧪':'Test tube/3D/test_tube_3d.png',
+  '📋':'Clipboard/3D/clipboard_3d.png',
+  '📉':'Chart decreasing/3D/chart_decreasing_3d.png',
+  '🏁':'Chequered flag/3D/chequered_flag_3d.png',
+  '⏳':'Hourglass not done/3D/hourglass_not_done_3d.png',
+  '🔍':'Magnifying glass tilted left/3D/magnifying_glass_tilted_left_3d.png',
+  '🔥':'Fire/3D/fire_3d.png',
+  '🟥':'Red square/3D/red_square_3d.png',
+  '📊':'Bar chart/3D/bar_chart_3d.png',
+  '🏟':'Stadium/3D/stadium_3d.png',
+  '🟨':'Yellow square/3D/yellow_square_3d.png',
+  '❌':'Cross mark/3D/cross_mark_3d.png',
+  '🔄':'Counterclockwise arrows button/3D/counterclockwise_arrows_button_3d.png',
+  '📺':'Television/3D/television_3d.png',
+  '🌟':'Glowing star/3D/glowing_star_3d.png',
+  '⚠':'Warning/3D/warning_3d.png',
+  '⏱':'Stopwatch/3D/stopwatch_3d.png',
+  '👥':'Busts in silhouette/3D/busts_in_silhouette_3d.png',
+  '🅰':'A button blood type/3D/a_button_blood_type_3d.png',
+  '🧤':'Gloves/3D/gloves_3d.png',
+  '🔻':'Red triangle pointed down/3D/red_triangle_pointed_down_3d.png',
+  '🔺':'Red triangle/3D/red_triangle_3d.png',
+  '⚪':'White circle/3D/white_circle_3d.png',
+  '👤':'Bust in silhouette/3D/bust_in_silhouette_3d.png',
+  '🌐':'Globe with meridians/3D/globe_with_meridians_3d.png',
+  '🕒':'Three oclock/3D/three_oclock_3d.png',
+  '⭐':'Star/3D/star_3d.png',
+  '✅':'Check mark button/3D/check_mark_button_3d.png',
+  '⚖':'Balance scale/3D/balance_scale_3d.png',
+  '👑':'Crown/3D/crown_3d.png',
+  '📅':'Calendar/3D/calendar_3d.png',
+  '🚑':'Ambulance/3D/ambulance_3d.png',
+  '🟡':'Yellow circle/3D/yellow_circle_3d.png',
+  '⚔':'Crossed swords/3D/crossed_swords_3d.png',
+  '📈':'Chart increasing/3D/chart_increasing_3d.png',
+  '🏦':'Bank/3D/bank_3d.png',
+  '🎲':'Game die/3D/game_die_3d.png',
+  '💼':'Briefcase/3D/briefcase_3d.png',
+  '🔔':'Bell/3D/bell_3d.png',
+  '💶':'Euro banknote/3D/euro_banknote_3d.png',
+  '🧠':'Brain/3D/brain_3d.png',
+  '📣':'Megaphone/3D/megaphone_3d.png',
+  '👆':'Backhand index pointing up/Default/3D/backhand_index_pointing_up_3d_default.png',
+  '☁':'Cloud/3D/cloud_3d.png',
+  '💰':'Money bag/3D/money_bag_3d.png',
+  '🏠':'House/3D/house_3d.png',
+  '🔌':'Electric plug/3D/electric_plug_3d.png',
+  '📦':'Package/3D/package_3d.png',
+  '🛑':'Stop sign/3D/stop_sign_3d.png',
+  '📐':'Triangular ruler/3D/triangular_ruler_3d.png',
+  '✏':'Pencil/3D/pencil_3d.png',
+  '⬇':'Down arrow/3D/down_arrow_3d.png',
+  '⬆':'Up arrow/3D/up_arrow_3d.png',
+  '🔋':'Battery/3D/battery_3d.png',
+  '✂':'Scissors/3D/scissors_3d.png',
+  '🔁':'Repeat button/3D/repeat_button_3d.png',
+  '🔧':'Wrench/3D/wrench_3d.png',
+  '🔒':'Locked/3D/locked_3d.png',
+  '✈':'Airplane/3D/airplane_3d.png',
+  '🍎':'Red apple/3D/red_apple_3d.png',
+  '💻':'Laptop/3D/laptop_3d.png',
+  '💡':'Light bulb/3D/light_bulb_3d.png',
+  '💤':'Zzz/3D/zzz_3d.png',
+  '🎉':'Party popper/3D/party_popper_3d.png',
+  '🚀':'Rocket/3D/rocket_3d.png',
+  '🥇':'1st place medal/3D/1st_place_medal_3d.png',
+  '🥈':'2nd place medal/3D/2nd_place_medal_3d.png',
+  '🥉':'3rd place medal/3D/3rd_place_medal_3d.png',
+  '💬':'Speech balloon/3D/speech_balloon_3d.png',
+  '🧾':'Receipt/3D/receipt_3d.png',
+  '📸':'Camera with flash/3D/camera_with_flash_3d.png',
+  '💪':'Flexed biceps/Default/3D/flexed_biceps_3d_default.png',
+  '👍':'Thumbs up/Default/3D/thumbs_up_3d_default.png',
+};
 const EMOJI_RE = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*/gu;
 const EMOJI_SKIP_TAGS = new Set(['SCRIPT','STYLE','TEXTAREA','INPUT','SELECT','OPTION','CODE','PRE','SVG','TITLE']);
 const EMOJI_PLAIN_SKIP = /^[↔↕↗↘↖↙©®™]+$/;
 function emojiHex(raw) {
   return [...raw].map(c => c.codePointAt(0).toString(16)).join('-');
 }
+function fluentUrl(raw) {
+  const rel = FLUENT_3D_MAP[String(raw || '').replace(/\uFE0F/g, '')];
+  return rel ? FLUENT_3D_CDN + rel.split('/').map(encodeURIComponent).join('/') : '';
+}
 function makeEmojiImg(raw) {
   const img = document.createElement('img');
   img.className = 'emj';
+  const fUrl = fluentUrl(raw);
   const hex = emojiHex(raw);
-  img.src = `${EMOJI_CDN}${hex}.png`;
+  img.src = fUrl || `${EMOJI_FALLBACK_CDN}${hex}.png`;
   img.alt = raw;
   img.decoding = 'async';
   img.draggable = false;
   img.referrerPolicy = 'no-referrer';
   img.onerror = function () {
-    if (!this.dataset.emjTry) {
-      this.dataset.emjTry = '1';
+    const step = +(this.dataset.emjStep || 0);
+    if (fUrl && step === 0) {
+      this.dataset.emjStep = '1';
+      this.src = `${EMOJI_FALLBACK_CDN}${hex}.png`;
+      return;
+    }
+    if (step <= 1) {
+      this.dataset.emjStep = '2';
       const altHex = hex.includes('-fe0f') ? hex.replace(/-fe0f/g, '') : `${hex}-fe0f`;
-      if (altHex !== hex) { this.src = `${EMOJI_CDN}${altHex}.png`; return; }
+      if (altHex !== hex) { this.src = `${EMOJI_FALLBACK_CDN}${altHex}.png`; return; }
     }
     this.replaceWith(document.createTextNode(raw));
   };

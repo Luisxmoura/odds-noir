@@ -1,9 +1,9 @@
 // Service Worker PWA do Prognostik (0 € · Offline-ready · Dados sempre frescos)
-const CACHE = 'prognostik-static-v10';
-const EMOJI_CACHE = 'prognostik-emoji-v1';
+const CACHE = 'prognostik-static-v11';
+const EMOJI_CACHE = 'prognostik-emoji-v2';
 const STATIC_ASSETS = [
-  './styles.css?v=9',
-  './app.js?v=9',
+  './styles.css?v=10',
+  './app.js?v=10',
   './icon.svg',
   './icon-192.png',
   './icon-512.png',
@@ -30,8 +30,12 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  // Emojis 3D Apple (jsDelivr): cache-first permanente (0ms + offline no Android)
-  if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname.startsWith('/npm/emoji-datasource-apple@15.1.2/')) {
+  // Ícones 3D Microsoft Fluent & fallback Apple (jsDelivr): cache-first permanente (0ms + offline no Android)
+  if (
+    url.origin === 'https://cdn.jsdelivr.net' &&
+    (url.pathname.startsWith('/gh/microsoft/fluentui-emoji@main/assets/') ||
+     url.pathname.startsWith('/npm/emoji-datasource-apple@15.1.2/'))
+  ) {
     e.respondWith(
       caches.open(EMOJI_CACHE).then(async (cache) => {
         const hit = await cache.match(req);
