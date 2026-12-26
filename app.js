@@ -61,6 +61,7 @@ function toggleFavTeam(name) {
   if (idx >= 0) favTeams.splice(idx, 1);
   else favTeams.push(k);
   try { localStorage.setItem('prog_fav_teams_v1', JSON.stringify(favTeams)); } catch (e) {}
+  scheduleCloudPush();
 }
 let combosHistory = { updatedAt: 0, days: [] };
 let serverAlerts = [];
@@ -1134,7 +1135,7 @@ function five(){
 // ---------- Banca manual ----------
 const expandedBankBets = new Set();
 let bank={start:100,bets:[]};try{bank=JSON.parse(localStorage.getItem('bq'))||bank}catch(e){}
-const save=()=>{try{localStorage.setItem('bq',JSON.stringify(bank))}catch(e){}};
+const save=()=>{try{localStorage.setItem('bq',JSON.stringify(bank))}catch(e){}scheduleCloudPush();};
 const cash=()=>bank.bets.reduce((s,b)=>s+(b.r==1?b.s*(b.o-1):b.r==0?-b.s:0),bank.start);
 function reg(ids, fromSlip = false){
   const c=ids.split(',').map(i=>findLeg(i)).filter(Boolean);if(!c.length)return;
@@ -3564,15 +3565,42 @@ function decodeBankSync(raw) {
 function openSyncModal() {
   const code = encodeBankSync();
   const link = `${location.origin}${location.pathname}?banca=${code}`;
-  $('dlg').innerHTML = `<h3 style="margin:0 0 6px">📲 Sincronizar Banca (PC ↔ Telemóvel)</h3>
-    <p class="m" style="margin:0 0 8px">Como o site é 100% gratuito e local (sem servidor de contas), usa este link ou código para passar a tua Banca entre PC e telemóvel.</p>
-    <div class="m"><b>1) Copiar link direto para abrir no outro dispositivo:</b></div>
-    <textarea class="sync-ta" id="syncOut" readonly>${clean(link)}</textarea>
-    <div class="act-row" style="margin:6px 0 12px"><button type="button" class="btn-pri" data-a="copysync">📋 Copiar link</button></div>
-    <div class="m"><b>2) Importar código/link de outro dispositivo:</b></div>
-    <textarea class="sync-ta" id="syncIn" placeholder="Cola aqui o link (?banca=...) ou código..."></textarea>
-    <div class="act-row" style="margin-top:8px"><button type="button" class="btn-sim" data-a="importsync">✓ Importar Banca</button><button type="button" data-a="close">Fechar</button></div>`;
-  $('dlg').showModal();
+  const pairLink = cloudSyncCode ? `${location.origin}${location.pathname}?sync=${encodeURIComponent(cloudSyncCode)}` : '';
+  const lastTxt = cloudSyncLastOk ? new Date(cloudSyncLastOk).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+  const stLine = !cloudSyncCode
+    ? '⚪ Desativada — ativa abaixo para sincronizar PC ↔ Telemóvel sozinho (0 €).'
+    : (cloudSyncStatus === 'syncing' ? '⏳ A sincronizar com a nuvem...'
+      : (cloudSyncStatus === 'err' ? `⚠️ Erro na última tentativa${cloudSyncErrMsg ? ': ' + clean(cloudSyncErrMsg) : ''}`
+      : `🟢 <b>Ativa</b>${lastTxt ? ` · última sync: <b>${lastTxt}</b>` : ''}`));
+  $('dlg').innerHTML = `<h3 style="margin:0 0 6px">☁️ Sincronização Automática (PC ↔ Telemóvel)</h3>
+    <p class="m" style="margin:0 0 10px">Sincroniza sozinho a tua <b>💰 Banca</b>, <b>⭐ Favoritas</b>, <b>🛡️ Gestão de Risco</b>, <b>⚡ Auto-fechar</b> e <b>🏠 Casa</b> via Cloudflare KV gratuito (0 €).</p>
+    <div style="padding:10px 12px;border-radius:11px;background:var(--bg2);border:1px solid ${cloudSyncCode?'var(--g-bd)':'var(--line)'};margin-bottom:10px">
+      <div class="m" style="margin-bottom:6px">${stLine}</div>
+      <label class="m">Código pessoal (mín. 6 caracteres, igual no PC e no Android)
+        <input id="cloudSyncIn" type="text" value="${clean(cloudSyncCode)}" placeholder="ex.: prog-XXXX-XXXX" autocomplete="off" style="width:100%;margin-top:4px;font-family:ui-monospace,monospace">
+      </label>
+      <div class="act-row" style="margin-top:8px">
+        <button type="button" data-a="gensynccode">🎲 Gerar código</button>
+        <button type="button" class="btn-pri" data-a="savecloudsync">☁️ Ativar &amp; Sincronizar</button>
+        ${cloudSyncCode ? `<button type="button" data-a="syncnow">🔄 Sincronizar agora</button><button type="button" data-a="stopcloudsync">🔌 Desligar</button>` : ''}
+      </div>
+      ${pairLink ? `<div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)">
+        <div class="m"><b>Link de emparelhamento (abre 1 vez no Android):</b></div>
+        <textarea class="sync-ta" id="pairOut" readonly style="min-height:54px">${clean(pairLink)}</textarea>
+        <div class="act-row" style="margin-top:6px"><button type="button" class="btn-sim" data-a="copypairlink">📋 Copiar link de emparelhamento</button></div>
+      </div>` : ''}
+    </div>
+    <details class="m" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">
+      <summary style="cursor:pointer;font-weight:700;color:var(--ink2)">📦 Transferência manual por link (?banca=...)</summary>
+      <div style="margin-top:8px">
+        <textarea class="sync-ta" id="syncOut" readonly>${clean(link)}</textarea>
+        <div class="act-row" style="margin:6px 0 10px"><button type="button" data-a="copysync">📋 Copiar link</button></div>
+        <textarea class="sync-ta" id="syncIn" placeholder="Cola aqui o link (?banca=...) ou código..."></textarea>
+        <div class="act-row" style="margin-top:6px"><button type="button" data-a="importsync">✓ Importar Banca</button></div>
+      </div>
+    </details>
+    <div class="act-row" style="justify-content:flex-end;margin-top:10px"><button type="button" data-a="close">Fechar</button></div>`;
+  if (!$('dlg').open) $('dlg').showModal();
 }
 function openStandingsModal(selectedKey = '') {
   const keys = Object.keys(leagueStandings || {});
@@ -3705,7 +3733,7 @@ function renderBanca(){
     <div class="act-row">
       <button type="button" class="chip ${bankAutoSettle?'on':''}" data-a="toggleautosettle">⚡ Auto-fechar ${bankAutoSettle?'ON':'OFF'}</button>
       ${autoReadyCnt?`<button type="button" class="btn-sim" data-a="settlebank">⚡ Liquidar terminadas (${autoReadyCnt})</button>`:''}
-      <button type="button" data-a="syncmodal">📲 Sincronizar (PC ↔ Tele)</button>
+      <button type="button" class="chip ${cloudSyncCode?'on':''}" data-a="syncmodal">${cloudSyncCode?'☁️ Sync Auto ON':'📲 Emparelhar PC ↔ Tele'}</button>
       <button type="button" data-a="editbank">✏️ Banca inicial</button>
       <button type="button" data-a="exp">⬇️ Exportar JSON</button>
       <label style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;background:var(--card2)">⬆️ Importar<input type="file" id="imp" accept=".json" style="display:none"></label>
@@ -3808,7 +3836,7 @@ function render(){
   const f=$('imp');
   if(f)f.onchange=async()=>{try{const d=JSON.parse(await f.files[0].text());if(!Array.isArray(d.bets))throw 0;bank={start:+d.start||100,bets:d.bets.map(b=>({s:+b.s,o:+b.o,r:b.r==null?null:+b.r,type:String(b.type),sport:String(b.sport),mkt:String(b.mkt),...(Array.isArray(b.legs)?{legs:b.legs}:{}),...(b.createdAt?{createdAt:b.createdAt}:{})}))};expandedBankBets.clear();save();render()}catch(e){alert('Ficheiro inválido.')}};
   const gc=$('gCasa');
-  if(gc)gc.onchange=()=>{if($('casa'))$('casa').value=gc.value;try{localStorage.setItem('bq_casa_v2',gc.value)}catch(e){}for(const x in manual)delete manual[x];build();render()};
+  if(gc)gc.onchange=()=>{if($('casa'))$('casa').value=gc.value;try{localStorage.setItem('bq_casa_v2',gc.value)}catch(e){}for(const x in manual)delete manual[x];scheduleCloudPush();build();render()};
   const glg=$('gLeague');
   if(glg)glg.onchange=()=>{gLeague=glg.value;render()};
   const gs=$('gSearch');
@@ -3818,8 +3846,8 @@ function render(){
   const ress=$('resSearch');
   if(ress)ress.oninput=()=>{resQuery=ress.value;const pos=ress.selectionStart;render();const n=$('resSearch');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};
   const rsl=$('riskSl'),rmx=$('riskMax');
-  if(rsl)rsl.onchange=()=>{riskCfg.stopLossPct=clamp(+rsl.value||5,1,50);try{localStorage.setItem('prog_risk_cfg_v1',JSON.stringify(riskCfg))}catch(e){}render()};
-  if(rmx)rmx.onchange=()=>{riskCfg.maxStakePct=clamp(+rmx.value||2,0.5,10);try{localStorage.setItem('prog_risk_cfg_v1',JSON.stringify(riskCfg))}catch(e){}render()};
+  if(rsl)rsl.onchange=()=>{riskCfg.stopLossPct=clamp(+rsl.value||5,1,50);try{localStorage.setItem('prog_risk_cfg_v1',JSON.stringify(riskCfg))}catch(e){}scheduleCloudPush();render()};
+  if(rmx)rmx.onchange=()=>{riskCfg.maxStakePct=clamp(+rmx.value||2,0.5,10);try{localStorage.setItem('prog_risk_cfg_v1',JSON.stringify(riskCfg))}catch(e){}scheduleCloudPush();render()};
   const btb=$('btBank'),btt=$('btTarget'),btm=$('btMode');
   if(btb)btb.onchange=()=>{btCfg.bank=clamp(+btb.value||200,10,100000);render()};
   if(btt)btt.onchange=()=>{btCfg.target=btt.value;render()};
@@ -3908,9 +3936,34 @@ document.addEventListener('click', e => {
   if(a==='gcons'){gCons=!gCons;render();return}
   if(a==='ginj'){gInj=!gInj;render();return}
   if(a==='standings'){openStandingsModal();return}
-  if(a==='toggleautosettle'){bankAutoSettle=!bankAutoSettle;try{localStorage.setItem('prog_bank_autosettle',bankAutoSettle?'1':'0')}catch(e){}if(bankAutoSettle)runBankAutoSettle(true);render();return}
+  if(a==='toggleautosettle'){bankAutoSettle=!bankAutoSettle;try{localStorage.setItem('prog_bank_autosettle',bankAutoSettle?'1':'0')}catch(e){}scheduleCloudPush();if(bankAutoSettle)runBankAutoSettle(true);render();return}
   if(a==='settlebank'){const n=runBankAutoSettle(true);followMsg=n?`✓ ${n} aposta(s) liquidada(s) automaticamente!`:'Nenhuma aposta concluída encontrada agora.';render();return}
   if(a==='syncmodal'){openSyncModal();return}
+  if(a==='gensynccode'){
+    const abc='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const rnd=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>abc[x%abc.length]).join('');
+    const inp=$('cloudSyncIn');
+    if(inp)inp.value=`prog-${rnd(4)}-${rnd(4)}`;
+    return;
+  }
+  if(a==='savecloudsync'){
+    const raw=String($('cloudSyncIn')?.value||'').trim().toLowerCase();
+    if(raw.length<6){alert('O código deve ter pelo menos 6 caracteres.');return}
+    cloudSyncCode=raw;
+    try{localStorage.setItem('prog_cloud_sync_code_v1',cloudSyncCode)}catch(e){}
+    cloudSyncAt=0;
+    try{localStorage.setItem('prog_cloud_sync_at_v1','0')}catch(e){}
+    openSyncModal();
+    pullCloudSync(true,true);
+    return;
+  }
+  if(a==='syncnow'){pullCloudSync(true,true);return}
+  if(a==='stopcloudsync'){
+    cloudSyncCode='';cloudSyncStatus='';cloudSyncErrMsg='';
+    try{localStorage.removeItem('prog_cloud_sync_code_v1')}catch(e){}
+    openSyncModal();render();return;
+  }
+  if(a==='copypairlink'){const txt=$('pairOut')?.value||'';if(txt&&navigator.clipboard?.writeText){navigator.clipboard.writeText(txt).then(()=>{el.textContent='✓ Copiado!'}).catch(()=>prompt('Copia o link de emparelhamento:',txt))}return}
   if(a==='copysync'){const txt=$('syncOut')?.value||'';if(txt&&navigator.clipboard?.writeText){navigator.clipboard.writeText(txt).then(()=>{el.textContent='✓ Copiado!'}).catch(()=>prompt('Copia o link:',txt))}return}
   if(a==='importsync'){try{bank=decodeBankSync($('syncIn')?.value||'');expandedBankBets.clear();save();$('dlg').close();followMsg=`✓ Banca sincronizada (${bank.bets.length} apostas)!`;tab='Banca';render()}catch(err){alert('Código/link inválido: '+err.message)}return}
   if(a==='editbank'){const v=+prompt('Nova banca inicial (€)',String(bank.start||100));if(v>0){bank.start=+v.toFixed(2);save();render()}return}
@@ -4840,6 +4893,147 @@ Promise.all([
     updateAiSub();
   }
 });
+// ---------- Cloud Sync Automático (Cloudflare KV · 0 €) ----------
+let cloudSyncCode = '';
+let cloudSyncAt = 0;
+let cloudSyncStatus = '';
+let cloudSyncErrMsg = '';
+let cloudSyncLastOk = 0;
+let cloudPushTimer = null;
+let cloudPulling = false;
+let cloudLastPullTry = 0;
+try {
+  cloudSyncCode = localStorage.getItem('prog_cloud_sync_code_v1') || '';
+  cloudSyncAt = +(localStorage.getItem('prog_cloud_sync_at_v1') || 0);
+} catch (e) {}
+const syncEndpointUrl = () => `${activeGeminiProxy().replace(/\/+$/, '')}/sync`;
+function collectSyncPayload(force = false) {
+  return {
+    force,
+    updatedAt: cloudSyncAt || Date.now(),
+    bank,
+    favTeams,
+    riskCfg,
+    bankAutoSettle,
+    casa: $('casa')?.value || (function () { try { return localStorage.getItem('bq_casa_v2'); } catch (e) { return 'best'; } })() || 'best',
+  };
+}
+function applyCloudState(st) {
+  if (!st || typeof st !== 'object') return;
+  if (st.bank && Array.isArray(st.bank.bets)) {
+    bank = { start: +st.bank.start || 100, bets: st.bank.bets };
+    try { localStorage.setItem('bq', JSON.stringify(bank)); } catch (e) {}
+  }
+  if (Array.isArray(st.favTeams)) {
+    favTeams = st.favTeams;
+    try { localStorage.setItem('prog_fav_teams_v1', JSON.stringify(favTeams)); } catch (e) {}
+  }
+  if (st.riskCfg && +st.riskCfg.stopLossPct > 0 && +st.riskCfg.maxStakePct > 0) {
+    riskCfg = { stopLossPct: +st.riskCfg.stopLossPct, maxStakePct: +st.riskCfg.maxStakePct };
+    try { localStorage.setItem('prog_risk_cfg_v1', JSON.stringify(riskCfg)); } catch (e) {}
+  }
+  if (typeof st.bankAutoSettle === 'boolean') {
+    bankAutoSettle = st.bankAutoSettle;
+    try { localStorage.setItem('prog_bank_autosettle', bankAutoSettle ? '1' : '0'); } catch (e) {}
+  }
+  const curCasa = $('casa')?.value || 'best';
+  const nextCasa = st.casa || 'best';
+  let needBuild = false;
+  if (nextCasa !== curCasa) {
+    if ($('casa')) $('casa').value = nextCasa;
+    try { localStorage.setItem('bq_casa_v2', nextCasa); } catch (e) {}
+    needBuild = true;
+  }
+  cloudSyncAt = +st.updatedAt || Date.now();
+  try { localStorage.setItem('prog_cloud_sync_at_v1', String(cloudSyncAt)); } catch (e) {}
+  if (needBuild && live) build();
+  render();
+}
+function scheduleCloudPush(force = false) {
+  cloudSyncAt = Date.now();
+  try { localStorage.setItem('prog_cloud_sync_at_v1', String(cloudSyncAt)); } catch (e) {}
+  if (!cloudSyncCode || cloudSyncCode.length < 6) return;
+  if (cloudPushTimer) clearTimeout(cloudPushTimer);
+  cloudPushTimer = setTimeout(async () => {
+    cloudPushTimer = null;
+    if (!cloudSyncCode) return;
+    cloudSyncStatus = 'syncing';
+    cloudSyncErrMsg = '';
+    try {
+      const r = await fetch(syncEndpointUrl(), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Prognostik-Sync': cloudSyncCode },
+        body: JSON.stringify(collectSyncPayload(force)),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      if (d.conflict && d.state) applyCloudState(d.state);
+      else if (d.state?.updatedAt) {
+        cloudSyncAt = +d.state.updatedAt;
+        try { localStorage.setItem('prog_cloud_sync_at_v1', String(cloudSyncAt)); } catch (e) {}
+      }
+      cloudSyncStatus = 'ok';
+      cloudSyncLastOk = Date.now();
+    } catch (err) {
+      cloudSyncStatus = 'err';
+      cloudSyncErrMsg = err?.message || 'erro de rede';
+    }
+    if ($('dlg')?.open && $('cloudSyncIn')) openSyncModal();
+  }, 350);
+}
+async function pullCloudSync(initIfEmpty = false, refreshModal = false) {
+  if (!cloudSyncCode || cloudSyncCode.length < 6 || cloudPulling) return;
+  cloudPulling = true;
+  cloudLastPullTry = Date.now();
+  if (refreshModal) { cloudSyncStatus = 'syncing'; cloudSyncErrMsg = ''; if ($('dlg')?.open && $('cloudSyncIn')) openSyncModal(); }
+  try {
+    const r = await fetch(syncEndpointUrl(), {
+      method: 'GET',
+      headers: { 'X-Prognostik-Sync': cloudSyncCode },
+      cache: 'no-store',
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    const remAt = +(d.state?.updatedAt || 0);
+    if (d.state && remAt > cloudSyncAt) {
+      applyCloudState(d.state);
+      if (refreshModal) followMsg = `✓ Sincronizado a partir da nuvem (${bank.bets.length} apostas)!`;
+    } else if (initIfEmpty && (!d.state || cloudSyncAt > remAt)) {
+      cloudSyncStatus = 'ok';
+      cloudSyncLastOk = Date.now();
+      scheduleCloudPush(false);
+    }
+    cloudSyncStatus = 'ok';
+    cloudSyncLastOk = Date.now();
+  } catch (err) {
+    cloudSyncStatus = 'err';
+    cloudSyncErrMsg = err?.message || 'erro de rede';
+  } finally {
+    cloudPulling = false;
+    if (refreshModal && $('dlg')?.open && $('cloudSyncIn')) openSyncModal();
+    if (refreshModal) render();
+  }
+}
+
+// Emparelhamento automático 1-toque via link ?sync=CODE
+try {
+  const spS = new URLSearchParams(location.search);
+  const sCode = (spS.get('sync') || '').trim().toLowerCase();
+  if (sCode && sCode.length >= 6) {
+    cloudSyncCode = sCode;
+    cloudSyncAt = 0;
+    try {
+      localStorage.setItem('prog_cloud_sync_code_v1', cloudSyncCode);
+      localStorage.setItem('prog_cloud_sync_at_v1', '0');
+    } catch (e) {}
+    tab = 'Banca';
+    followMsg = '✓ Emparelhado! PC e telemóvel sincronizam agora automaticamente.';
+    spS.delete('sync');
+    const restS = spS.toString();
+    history.replaceState({}, '', location.pathname + (restS ? '?' + restS : '') + location.hash);
+  }
+} catch (e) {}
+
 // Importação automática via link ?banca=... (sincronização PC <-> Telemóvel)
 try{
   const spB = new URLSearchParams(location.search);
@@ -4854,6 +5048,16 @@ try{
     history.replaceState({}, '', location.pathname + (restB ? '?' + restB : '') + location.hash);
   }
 }catch(e){}
+if (cloudSyncCode) pullCloudSync(true, false);
+setInterval(() => {
+  if (document.visibilityState === 'visible' && cloudSyncCode) pullCloudSync(false, false);
+}, 25000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && cloudSyncCode && Date.now() - cloudLastPullTry > 5000) pullCloudSync(false, false);
+});
+window.addEventListener('focus', () => {
+  if (cloudSyncCode && Date.now() - cloudLastPullTry > 5000) pullCloudSync(false, false);
+});
 // Service Worker PWA (instalação mobile + cache inteligente)
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

@@ -5,6 +5,10 @@ compatibility_date = "2026-12-24"
 [ai]
 binding = "AI"
 
+[[kv_namespaces]]
+binding = "SYNC_KV"
+id = "dface06548cd4c48b19b487e3e0fbb57"
+
 [observability]
 enabled = true
 

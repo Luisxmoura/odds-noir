@@ -22,8 +22,8 @@ function isAllowedOrigin(origin) {
 function corsHeaders(origin) {
   return {
     'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Prognostik-Invite',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Prognostik-Invite, X-Prognostik-Sync',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
@@ -508,6 +508,74 @@ async function handleTelegramUpdate(request, env) {
   return json({ ok: true }, 200, '');
 }
 
+const MAX_SYNC_BYTES = 120_000;
+
+async function hashSyncKey(rawCode) {
+  const norm = String(rawCode || '').trim().toLowerCase();
+  if (norm.length < 6 || norm.length > 64) return '';
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`prognostik:${norm}`));
+  return 'sync:' + [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function sanitizeSyncState(raw) {
+  const bankIn = raw?.bank;
+  const betsIn = Array.isArray(bankIn?.bets) ? bankIn.bets.slice(0, 500) : [];
+  const start = Number.isFinite(+bankIn?.start) && +bankIn.start > 0 ? +bankIn.start : 100;
+  const favTeams = Array.isArray(raw?.favTeams)
+    ? [...new Set(raw.favTeams.map((x) => String(x || '').trim().slice(0, 80)).filter(Boolean))].slice(0, 100)
+    : [];
+  const sl = Number(raw?.riskCfg?.stopLossPct);
+  const mx = Number(raw?.riskCfg?.maxStakePct);
+  const riskCfg = {
+    stopLossPct: Number.isFinite(sl) && sl >= 1 && sl <= 50 ? sl : 5,
+    maxStakePct: Number.isFinite(mx) && mx >= 0.5 && mx <= 10 ? mx : 2,
+  };
+  const updatedAt = Number.isFinite(+raw?.updatedAt) && +raw.updatedAt > 0 ? Math.floor(+raw.updatedAt) : Date.now();
+  return {
+    updatedAt,
+    bank: { start, bets: betsIn },
+    favTeams,
+    riskCfg,
+    bankAutoSettle: raw?.bankAutoSettle !== false,
+    casa: String(raw?.casa || 'best').slice(0, 32),
+  };
+}
+
+async function handleCloudSync(request, env, origin) {
+  if (!isAllowedOrigin(origin)) return json({ error: 'Origem não autorizada.' }, 403, '');
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (!checkRateLimit(ip)) return json({ error: 'Demasiados pedidos. Aguarda alguns segundos.' }, 429, origin);
+  if (!env?.SYNC_KV) return json({ error: 'Armazenamento de sincronização não configurado.' }, 503, origin);
+
+  const key = await hashSyncKey(request.headers.get('X-Prognostik-Sync') || '');
+  if (!key) return json({ error: 'Código de sincronização inválido (mín. 6 caracteres).' }, 400, origin);
+
+  if (request.method === 'GET') {
+    const stored = await env.SYNC_KV.get(key, { type: 'json' });
+    return json({ ok: true, state: stored || null }, 200, origin);
+  }
+
+  if (request.method !== 'PUT' && request.method !== 'POST') {
+    return json({ error: 'Método não permitido. Usa GET, PUT ou POST.' }, 405, origin);
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length > MAX_SYNC_BYTES) return json({ error: 'Dados demasiado grandes.' }, 413, origin);
+  let payload;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return json({ error: 'JSON inválido.' }, 400, origin);
+  }
+  const cleanState = sanitizeSyncState(payload);
+  const existing = await env.SYNC_KV.get(key, { type: 'json' });
+  if (!payload?.force && existing && Number(existing.updatedAt || 0) > cleanState.updatedAt) {
+    return json({ ok: true, conflict: true, state: existing }, 200, origin);
+  }
+  await env.SYNC_KV.put(key, JSON.stringify(cleanState));
+  return json({ ok: true, state: cleanState }, 200, origin);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -521,6 +589,10 @@ export default {
     if (request.method === 'OPTIONS') {
       if (!allowed) return new Response(null, { status: 403 });
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+
+    if (url.pathname === '/sync') {
+      return handleCloudSync(request, env, origin);
     }
 
     if (!allowed) {
