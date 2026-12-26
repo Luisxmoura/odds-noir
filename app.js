@@ -5275,3 +5275,80 @@ window.addEventListener('appinstalled', () => {
 if ($('installBtn')) $('installBtn').onclick = triggerPwaInstall;
 if ($('cfgInstallBtn')) $('cfgInstallBtn').onclick = triggerPwaInstall;
 syncInstallUi();
+
+// ---------- Emojis 3D Realistas (Apple 64px via jsDelivr + cache offline no SW) ----------
+const EMOJI_CDN = 'https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/';
+const EMOJI_RE = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*/gu;
+const EMOJI_SKIP_TAGS = new Set(['SCRIPT','STYLE','TEXTAREA','INPUT','SELECT','OPTION','CODE','PRE','SVG','TITLE']);
+const EMOJI_PLAIN_SKIP = /^[↔↕↗↘↖↙©®™]+$/;
+function emojiHex(raw) {
+  return [...raw].map(c => c.codePointAt(0).toString(16)).join('-');
+}
+function makeEmojiImg(raw) {
+  const img = document.createElement('img');
+  img.className = 'emj';
+  const hex = emojiHex(raw);
+  img.src = `${EMOJI_CDN}${hex}.png`;
+  img.alt = raw;
+  img.decoding = 'async';
+  img.draggable = false;
+  img.referrerPolicy = 'no-referrer';
+  img.onerror = function () {
+    if (!this.dataset.emjTry) {
+      this.dataset.emjTry = '1';
+      const altHex = hex.includes('-fe0f') ? hex.replace(/-fe0f/g, '') : `${hex}-fe0f`;
+      if (altHex !== hex) { this.src = `${EMOJI_CDN}${altHex}.png`; return; }
+    }
+    this.replaceWith(document.createTextNode(raw));
+  };
+  return img;
+}
+function shouldSkipEmojiParent(el) {
+  if (!el || el.nodeType !== 1) return true;
+  if (EMOJI_SKIP_TAGS.has(el.tagName)) return true;
+  if (el.closest('svg,script,style,textarea,select,option,code,pre,.no-emj')) return true;
+  return false;
+}
+function upgradeEmojiTextNode(tn) {
+  const val = tn?.nodeValue;
+  if (!val || !tn.parentElement || shouldSkipEmojiParent(tn.parentElement)) return;
+  EMOJI_RE.lastIndex = 0;
+  if (!EMOJI_RE.test(val)) return;
+  EMOJI_RE.lastIndex = 0;
+  const frag = document.createDocumentFragment();
+  let last = 0, any = false, m;
+  while ((m = EMOJI_RE.exec(val)) !== null) {
+    const ch = m[0];
+    if (EMOJI_PLAIN_SKIP.test(ch)) continue;
+    if (m.index > last) frag.appendChild(document.createTextNode(val.slice(last, m.index)));
+    frag.appendChild(makeEmojiImg(ch));
+    last = m.index + ch.length;
+    any = true;
+  }
+  if (!any) return;
+  if (last < val.length) frag.appendChild(document.createTextNode(val.slice(last)));
+  tn.parentNode?.replaceChild(frag, tn);
+}
+function upgradeEmojis(root) {
+  if (!root) return;
+  if (root.nodeType === 3) { upgradeEmojiTextNode(root); return; }
+  if (root.nodeType !== 1 || shouldSkipEmojiParent(root)) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const todo = [];
+  let n;
+  while ((n = walker.nextNode())) todo.push(n);
+  for (const tn of todo) upgradeEmojiTextNode(tn);
+}
+upgradeEmojis(document.body);
+if (typeof MutationObserver !== 'undefined') {
+  const emjObs = new MutationObserver((muts) => {
+    for (const mu of muts) {
+      if (mu.type === 'characterData') { upgradeEmojiTextNode(mu.target); continue; }
+      for (const node of mu.addedNodes) {
+        if (node.nodeType === 1 && node.classList?.contains('emj')) continue;
+        upgradeEmojis(node);
+      }
+    }
+  });
+  emjObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+}

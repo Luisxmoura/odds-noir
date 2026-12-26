@@ -580,6 +580,16 @@ html[data-theme="light"] .agent-spotlight{
 .btn-install:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.06)}
 .btn-install:disabled{opacity:.65;cursor:default;box-shadow:none}
 .btn-install[hidden]{display:none}
+img.emj{
+  display:inline-block;
+  width:1.18em;height:1.18em;
+  vertical-align:-0.2em;
+  margin:0 .04em;
+  object-fit:contain;
+  pointer-events:none;
+  user-select:none;
+  flex-shrink:0;
+}
 
 /* ---------- Match Center Modal (Ao Vivo & Resultados) ---------- */
 .lcard.clickable{cursor:pointer;transition:transform .14s ease,border-color .14s ease,box-shadow .14s ease}
