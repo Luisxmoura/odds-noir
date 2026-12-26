@@ -1,64 +1,64 @@
 {
-  "updatedAt": 1798256082016,
+  "updatedAt": 1798264472905,
   "bankStart": 100,
-  "bankCurrent": 78.57,
+  "bankCurrent": 68.57,
   "model": {
     "version": 1,
-    "settledCount": 132,
-    "greens": 66,
-    "reds": 66,
+    "settledCount": 142,
+    "greens": 71,
+    "reds": 71,
     "voids": 18,
-    "brierSum": 31.786504,
-    "brierBaseSum": 31.814147,
-    "slope": 1.002,
+    "brierSum": 34.570099,
+    "brierBaseSum": 34.627843,
+    "slope": 0.9868,
     "buckets": {
       "sp:B": {
-        "n": 132,
-        "w": 66,
-        "e": 66.0001,
-        "pnl": -2.66,
-        "staked": 132,
+        "n": 142,
+        "w": 71,
+        "e": 71.0001,
+        "pnl": -2.03,
+        "staked": 142,
         "bias": 0
       },
       "sm:B_totals_under": {
-        "n": 39,
-        "w": 21,
-        "e": 19.4477,
-        "pnl": 2.02,
-        "staked": 39,
-        "bias": 0.1368
+        "n": 41,
+        "w": 23,
+        "e": 20.4665,
+        "pnl": 3.88,
+        "staked": 41,
+        "bias": 0.2138
       },
       "od:mid": {
-        "n": 102,
-        "w": 50,
-        "e": 52.0099,
-        "pnl": -5.53,
-        "staked": 102,
-        "bias": -0.0742
+        "n": 111,
+        "w": 54,
+        "e": 56.6631,
+        "pnl": -6.78,
+        "staked": 111,
+        "bias": -0.0908
       },
       "sm:B_totals_over": {
-        "n": 39,
+        "n": 41,
         "w": 18,
-        "e": 19.5523,
-        "pnl": -3.94,
-        "staked": 39,
-        "bias": -0.1368
+        "e": 20.5335,
+        "pnl": -5.94,
+        "staked": 41,
+        "bias": -0.2138
       },
       "sm:B_h2h": {
-        "n": 46,
-        "w": 23,
-        "e": 23.0001,
-        "pnl": -0.57,
-        "staked": 46,
+        "n": 48,
+        "w": 24,
+        "e": 24.0001,
+        "pnl": 0.31,
+        "staked": 48,
         "bias": 0
       },
       "od:dog": {
-        "n": 20,
-        "w": 8,
-        "e": 6.6142,
-        "pnl": 2.21,
-        "staked": 20,
-        "bias": 0.2299
+        "n": 21,
+        "w": 9,
+        "e": 6.961,
+        "pnl": 4.09,
+        "staked": 21,
+        "bias": 0.3261
       },
       "od:fav": {
         "n": 10,
@@ -69,11 +69,11 @@
         "bias": 0.1765
       },
       "sm:B_spreads": {
-        "n": 8,
-        "w": 4,
-        "e": 4,
-        "pnl": -0.17,
-        "staked": 8,
+        "n": 12,
+        "w": 6,
+        "e": 6,
+        "pnl": -0.28,
+        "staked": 12,
         "bias": 0
       }
     }
@@ -798,10 +798,10 @@
       "stakeTier": "alta",
       "stakeReason": "Convicção alta (10.0% banca · Fund. 77)",
       "createdAt": 1798128222555,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0,
+      "status": "RED",
+      "score": "107 - 114",
+      "settledAt": 1798264472161,
+      "pnl": -10,
       "closeOdd": 1.59,
       "clv": -0.0377
     },

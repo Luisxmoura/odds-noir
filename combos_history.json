@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798256082010,
+  "updatedAt": 1798264472900,
   "days": [
     {
       "date": "2026-12-26",
@@ -204,8 +204,8 @@
               "label": "Menos de 223.5 pontos",
               "odd": 1.93,
               "pModel": 0.5435,
-              "status": "PENDING",
-              "score": null
+              "status": "GREEN",
+              "score": "107 - 114"
             },
             {
               "key": "19cd4e77eb4b0ccc0a46af26273d2cc6:h2h:away:",
