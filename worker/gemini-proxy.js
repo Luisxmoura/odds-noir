@@ -226,7 +226,7 @@ async function handleTelegramUpdate(request, env) {
         '🤖 <b>Prognostik Bot — Comandos</b>',
         '',
         '/hoje — Jogos das próximas 24h e picks dos agentes',
-        '/ouro — A Aposta Ouro de hoje ou amanhã',
+        '/ouro — Aposta Ouro, Dobradinha (~2x) e Combinada de Ouro',
         '/jogo <equipa> — Ficha rápida (odds, 11, lesões e H2H)',
         '/agentes — Banca combinada, ranking, ROI e CLV',
         '/combinadas — As 5 combinadas guardadas mais recentes',
@@ -355,19 +355,36 @@ async function handleTelegramUpdate(request, env) {
         cur.agents.push(p.agentId);
         grp.set(k, cur);
       }
-      const best = [...grp.values()].sort(
+      const sorted = [...grp.values()].sort(
         (a, b) => (b.count - a.count) || ((b.p.fundScore || 0) + (b.p.ev || 0) * 300) - ((a.p.fundScore || 0) + (a.p.ev || 0) * 300)
-      )[0];
+      );
+      const best = sorted[0];
       if (!best) {
         await replyTg(chatId, '👑 Sem Aposta Ouro pendente nas próximas 40h — consulta /hoje para ver os jogos disponíveis.', token);
         return json({ ok: true }, 200, '');
       }
+      const byEv = new Map();
+      for (const item of sorted) {
+        const eid = String(item.p.eventId || '');
+        if (eid && !byEv.has(eid)) byEv.set(eid, item);
+      }
+      const uniq = [...byEv.values()];
+      let dbl = null, dblDist = 1e9;
+      for (let i = 0; i < uniq.length; i++) {
+        for (let j = i + 1; j < uniq.length; j++) {
+          const o = (+uniq[i].p.odd) * (+uniq[j].p.odd);
+          const inBand = o >= 1.80 && o <= 2.45;
+          const score = (inBand ? 0 : 10) + Math.abs(o - 2.00) - (uniq[i].count + uniq[j].count) * 0.08;
+          if (score < dblDist) { dblDist = score; dbl = [uniq[i], uniq[j]]; }
+        }
+      }
+      const combo = uniq.length >= 3 ? uniq.slice(0, 3) : (uniq.length === 2 ? uniq.slice(0, 2) : null);
+
       const p = best.p;
       const ctx = ctxData?.matches?.[String(p.eventId)];
       const dt = new Date(p.commenceTime).toLocaleString('pt-PT', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Lisbon' });
       const lines = [
         '👑 <b>Aposta Ouro (Hoje / Amanhã)</b>',
-        '',
         `<b>${escTg(p.label)}</b> · <b>@${(+p.odd).toFixed(2)}</b>`,
         `${escTg(p.home)} - ${escTg(p.away)} (${escTg(p.league || '')})`,
         `🕒 ${escTg(dt)} · Consenso: ${best.count} agente(s) (${escTg(best.agents.join(', '))})`,
@@ -376,6 +393,16 @@ async function handleTelegramUpdate(request, env) {
       if (p.scouting?.reasons?.length) lines.push(`🎯 ${escTg(p.scouting.reasons.slice(0, 3).join(' · '))}`);
       if (ctx?.home?.injuryImpact?.critical || ctx?.away?.injuryImpact?.critical) {
         lines.push(`🚑 Casa: ${escTg(ctx.home?.injuryImpact?.summary || 'OK')}\n🚑 Fora: ${escTg(ctx.away?.injuryImpact?.summary || 'OK')}`);
+      }
+      if (dbl) {
+        const dOdd = ((+dbl[0].p.odd) * (+dbl[1].p.odd)).toFixed(2);
+        lines.push('', `⚡ <b>Dobradinha de Ouro (~2×) · @${dOdd}</b>`);
+        for (const x of dbl) lines.push(`• ${escTg(x.p.label)} (${escTg(x.p.home)} - ${escTg(x.p.away)}) <b>@${(+x.p.odd).toFixed(2)}</b>`);
+      }
+      if (combo) {
+        const cOdd = combo.reduce((pr, x) => pr * (+x.p.odd || 1), 1).toFixed(2);
+        lines.push('', `🏆 <b>Combinada de Ouro (${combo.length} jogos) · @${cOdd}</b>`);
+        for (const x of combo) lines.push(`• ${escTg(x.p.label)} (${escTg(x.p.home)} - ${escTg(x.p.away)}) <b>@${(+x.p.odd).toFixed(2)}</b>`);
       }
       await replyTg(chatId, lines.join('\n'), token);
       return json({ ok: true }, 200, '');

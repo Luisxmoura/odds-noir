@@ -47,6 +47,7 @@ let riskCfg = { stopLossPct: 5, maxStakePct: 2 };
 try { const rc = JSON.parse(localStorage.getItem('prog_risk_cfg_v1') || 'null'); if (rc && +rc.stopLossPct > 0 && +rc.maxStakePct > 0) riskCfg = { stopLossPct: +rc.stopLossPct, maxStakePct: +rc.maxStakePct }; } catch (e) {}
 let btCfg = { bank: 200, target: 'ALL', mode: 'agent' };
 let gFav = false, lvFav = false, resFav = false;
+let goldComboN = 3;
 function isFavTeam(name) {
   const k = normMatchName(name || '');
   return Boolean(k && favTeams.includes(k));
@@ -2564,12 +2565,12 @@ function renderJogos(){
     </button>`:''}
   </div>`;
 
-  // 👑 Aposta Ouro (apenas jogos de hoje ou amanhã · Consenso Ponderado por Mérito + Fundamento alto)
+  // 👑 Aposta Ouro + ⚡ Dobradinha de Ouro (~2×) + 🏆 Combinada de Ouro (2/3/4 jogos)
   const endOfTomorrow = new Date();
   endOfTomorrow.setDate(endOfTomorrow.getDate() + 1);
   endOfTomorrow.setHours(23, 59, 59, 999);
   const goldMaxMs = endOfTomorrow.getTime();
-  const goldCands = agentEligibleLegs().filter(l => {
+  const goldRawPool = agentEligibleLegs().filter(l => {
     if (IN_PLAY_EVS.has(l.e) || l.p < 0.30 || l.o > 4.0) return false;
     if (TM[l.e]) {
       const tm = Date.parse(TM[l.e]);
@@ -2581,26 +2582,151 @@ function renderJogos(){
     const meritSum = +votes.reduce((s, ag) => s + agentMerit(ag), 0).toFixed(2);
     const c = evalLegContext(l);
     return { l, votes, meritSum, c };
-  }).filter(x => x.votes.length >= 2);
-  goldCands.sort((a, b) => (b.meritSum - a.meritSum) || ((b.c.fundScore + b.c.evAdj * 300) - (a.c.fundScore + a.c.evAdj * 300)));
-  const goldPick = goldCands.find(x => x.votes.length >= 3 && x.c.fundScore >= 58) || goldCands.find(x => x.c.fundScore >= 55 && x.c.evAdj >= 0) || goldCands[0] || null;
-  const goldHtml = goldPick ? `<div class="gold-pick-card">
+  });
+  const goldCands = goldRawPool
+    .filter(x => x.votes.length >= 2)
+    .sort((a, b) => (b.meritSum - a.meritSum) || ((b.c.fundScore + b.c.evAdj * 300) - (a.c.fundScore + a.c.evAdj * 300)));
+  const goldPick = goldCands.find(x => x.votes.length >= 3 && x.c.fundScore >= 58)
+    || goldCands.find(x => x.c.fundScore >= 55 && x.c.evAdj >= 0)
+    || goldCands[0] || null;
+
+  // Pool único por evento (sem correlação do mesmo jogo) para Dobradinha e Combinada
+  const byEvBest = new Map();
+  const rankPool = [...goldCands, ...goldRawPool.filter(x => x.votes.length < 2 && x.l.p >= 0.42 && x.l.o >= 1.15 && x.l.o <= 2.90 && (x.votes.length >= 1 || x.c.fundScore >= 56))
+    .sort((a, b) => (b.meritSum - a.meritSum) || ((b.c.fundScore + b.c.evAdj * 240) - (a.c.fundScore + a.c.evAdj * 240)))];
+  for (const x of rankPool) {
+    if (!byEvBest.has(x.l.e)) byEvBest.set(x.l.e, x);
+  }
+  const goldUniquePool = [...byEvBest.values()].slice(0, 18);
+
+  const summarizeGoldCombo = (items) => {
+    const ls = items.map(x => x.l);
+    const odd = +O(ls).toFixed(2);
+    const prob = items.reduce((pr, x) => pr * clamp(x.c.pAdj || x.l.p, 0.05, 0.98), 1);
+    const avgFund = Math.round(items.reduce((s, x) => s + (x.c.fundScore || 50), 0) / items.length);
+    const meritAvg = +(items.reduce((s, x) => s + (x.meritSum || 0), 0) / items.length).toFixed(1);
+    return { items, ids: ls.map(l => l.id).join(','), odd, prob, evVal: ev(prob, odd), avgFund, meritAvg };
+  };
+
+  // ⚡ Dobradinha de Ouro (~2× — alvo odd 1.85–2.35, ideal 2.00)
+  let goldDouble = null;
+  let bestDScore = -1e9;
+  for (let i = 0; i < goldUniquePool.length; i++) {
+    for (let j = i + 1; j < goldUniquePool.length; j++) {
+      const a = goldUniquePool[i], b = goldUniquePool[j];
+      const o = a.l.o * b.l.o;
+      if (o < 1.80 || o > 2.40) continue;
+      const p = clamp(a.c.pAdj || a.l.p, 0.05, 0.98) * clamp(b.c.pAdj || b.l.p, 0.05, 0.98);
+      const bonus = (o >= 1.90 && o <= 2.25) ? 18 : 0;
+      const sc = (a.meritSum + b.meritSum) * 14 + ((a.c.fundScore + b.c.fundScore) / 2) * 0.9 + ev(p, o) * 180 + p * 60 - Math.abs(o - 2.00) * 65 + bonus;
+      if (sc > bestDScore) { bestDScore = sc; goldDouble = summarizeGoldCombo([a, b]); }
+    }
+  }
+  if (!goldDouble && goldUniquePool.length >= 3) {
+    const cap = Math.min(10, goldUniquePool.length);
+    for (let i = 0; i < cap; i++) {
+      for (let j = i + 1; j < cap; j++) {
+        for (let k = j + 1; k < cap; k++) {
+          const a = goldUniquePool[i], b = goldUniquePool[j], c = goldUniquePool[k];
+          const o = a.l.o * b.l.o * c.l.o;
+          if (o < 1.80 || o > 2.40) continue;
+          const p = clamp(a.c.pAdj || a.l.p, 0.05, 0.98) * clamp(b.c.pAdj || b.l.p, 0.05, 0.98) * clamp(c.c.pAdj || c.l.p, 0.05, 0.98);
+          const sc = (a.meritSum + b.meritSum + c.meritSum) * 10 + ((a.c.fundScore + b.c.fundScore + c.c.fundScore) / 3) * 0.9 + ev(p, o) * 160 - Math.abs(o - 2.00) * 65;
+          if (sc > bestDScore) { bestDScore = sc; goldDouble = summarizeGoldCombo([a, b, c]); }
+        }
+      }
+    }
+  }
+  if (!goldDouble && goldUniquePool.length >= 2) {
+    let closePair = null, closeDist = 1e9;
+    for (let i = 0; i < Math.min(12, goldUniquePool.length); i++) {
+      for (let j = i + 1; j < Math.min(12, goldUniquePool.length); j++) {
+        const d = Math.abs(goldUniquePool[i].l.o * goldUniquePool[j].l.o - 2.00);
+        if (d < closeDist) { closeDist = d; closePair = [goldUniquePool[i], goldUniquePool[j]]; }
+      }
+    }
+    if (closePair) goldDouble = summarizeGoldCombo(closePair);
+  }
+
+  // 🏆 Combinada de Ouro (2 / 3 / 4 jogos distintos)
+  const targetN = Math.min(goldComboN, goldUniquePool.length);
+  const comboBase = goldUniquePool.filter(x => x.l.o >= 1.16 && x.l.o <= 2.90 && (x.c.pAdj || x.l.p) >= 0.45);
+  const cPool = (comboBase.length >= targetN ? comboBase : goldUniquePool).slice(0, 12);
+  let goldCombo = null;
+  if (targetN >= 2 && cPool.length >= targetN) {
+    const doubleKey = goldDouble ? goldDouble.items.map(x => x.l.id).sort().join('|') : '';
+    let chosen = cPool.slice(0, targetN);
+    if (targetN === 2 && chosen.map(x => x.l.id).sort().join('|') === doubleKey && cPool.length >= 3) {
+      chosen = [cPool[0], cPool[2]];
+    }
+    goldCombo = summarizeGoldCombo(chosen);
+  }
+
+  const renderGoldLegRow = (x) => `<div class="gold-leg-row">
+    <div style="min-width:0;flex:1">
+      <div class="gold-leg-mkt">${clean(x.l.mkt)}${x.votes.length ? ` <span class="m" style="font-size:10.5px">${x.votes.map(v=>v.icon).join('')}</span>` : ''}</div>
+      <div class="m" style="font-size:11px;display:flex;align-items:center;gap:4px;flex-wrap:wrap">${teamLogoHtml(EV[x.l.e][1],EV[x.l.e][0],matchContext[x.l.e]?.home?.logo,14)}${clean(EV[x.l.e][1])} - ${teamLogoHtml(EV[x.l.e][2],EV[x.l.e][0],matchContext[x.l.e]?.away?.logo,14)}${clean(EV[x.l.e][2])} <span class="lg-tag" style="font-size:10px;padding:0 5px">${leagueLogoHtml(LG[x.l.e],EVENT_RAW[x.l.e]?.sport_key,12)}${clean(LG[x.l.e]||'')}</span>${TM[x.l.e]?` · 🕒 ${whenShort(TM[x.l.e])}`:''}</div>
+    </div>
+    <span class="gold-leg-odd num">@${x.l.o.toFixed(2)}</span>
+  </div>`;
+
+  const goldSingleCard = goldPick ? `<div class="gold-pick-card">
     <div class="gold-pick-hd">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
         <span style="font-weight:800;font-size:14.5px">👑 ${goldPick.votes.length >= 3 ? 'Aposta Ouro' : 'Destaque Consenso'}</span>
         <span class="badge b-ok">${goldPick.votes.length}/5 agentes (${goldPick.votes.map(v=>v.icon).join(' ')}) · mérito ${goldPick.meritSum.toFixed(1)}</span>
         <span class="fund-pill ${goldPick.c.fundScore>=60?'high':''}">📊 Fund. ${goldPick.c.fundScore}/100</span>
       </div>
       <span class="odd-chip">@${goldPick.l.o.toFixed(2)}</span>
     </div>
-    <div style="font-size:14px;font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${clean(goldPick.l.mkt)} <span class="m" style="font-weight:500;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">· ${teamLogoHtml(EV[goldPick.l.e][1],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.home?.logo,18)}${clean(EV[goldPick.l.e][1])} - ${teamLogoHtml(EV[goldPick.l.e][2],EV[goldPick.l.e][0],matchContext[goldPick.l.e]?.away?.logo,18)}${clean(EV[goldPick.l.e][2])} <span class="lg-tag">${leagueLogoHtml(LG[goldPick.l.e],EVENT_RAW[goldPick.l.e]?.sport_key,14)}${clean(LG[goldPick.l.e]||'')}</span>${TM[goldPick.l.e]?` · 🕒 ${whenShort(TM[goldPick.l.e])}`:''}</span></div>
-    <div class="m" style="margin-top:3px">Prob. ajustada <b>${pc(goldPick.c.pAdj)}</b> · EV <b style="color:var(--g)">${sgn(goldPick.c.evAdj)}</b>${goldPick.c.reasons?.length?` · 🎯 ${clean(goldPick.c.reasons.slice(0,3).join(' · '))}`:''}</div>
-    <div class="act-row" style="margin-top:8px">
+    <div class="gold-legs">${renderGoldLegRow(goldPick)}</div>
+    <div class="m" style="margin-top:4px">Prob. ajustada <b>${pc(goldPick.c.pAdj)}</b> · EV <b style="color:${goldPick.c.evAdj>=0?'var(--g)':'var(--red)'}">${sgn(goldPick.c.evAdj)}</b>${goldPick.c.reasons?.length?` · 🎯 ${clean(goldPick.c.reasons.slice(0,2).join(' · '))}`:''}</div>
+    <div class="act-row gold-acts">
       <button type="button" class="btn-pri" data-o="${goldPick.l.id}">${slipSel.has(goldPick.l.id)?'✓ No boletim':'+ Boletim'}</button>
-      <button type="button" data-simleg="${goldPick.l.id}">🧪 Avaliar 10 000×</button>
+      <button type="button" data-simleg="${goldPick.l.id}">🧪 10 000×</button>
       <button type="button" class="btn-ai-mini" data-ask="${clean(game(goldPick.l.e))}">✨ IA</button>
     </div>
   </div>` : '';
+
+  const goldDoubleCard = goldDouble ? `<div class="gold-pick-card gold-double">
+    <div class="gold-pick-hd">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <span style="font-weight:800;font-size:14.5px">⚡ Dobradinha de Ouro</span>
+        <span class="badge b-ok">Alvo ~2× · ${goldDouble.items.length} jogos</span>
+        <span class="fund-pill ${goldDouble.avgFund>=60?'high':''}">📊 Fund. ${goldDouble.avgFund}/100</span>
+      </div>
+      <span class="odd-chip">@${goldDouble.odd.toFixed(2)}</span>
+    </div>
+    <div class="gold-legs">${goldDouble.items.map(renderGoldLegRow).join('')}</div>
+    <div class="m" style="margin-top:4px">Prob. conjunta <b>${pc(goldDouble.prob)}</b> · EV <b style="color:${goldDouble.evVal>=0?'var(--g)':'var(--red)'}">${sgn(goldDouble.evVal)}</b> · Hoje / amanhã</div>
+    <div class="act-row gold-acts">
+      <button type="button" class="btn-pri" data-addcombo="${goldDouble.ids}">+ Boletim</button>
+      <button type="button" data-simleg="${goldDouble.ids}">🧪 10 000×</button>
+      <button type="button" data-r="${goldDouble.ids}">+ Banca</button>
+    </div>
+  </div>` : '';
+
+  const goldComboCard = goldCombo ? `<div class="gold-pick-card gold-combo">
+    <div class="gold-pick-hd">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <span style="font-weight:800;font-size:14.5px">🏆 Combinada de Ouro</span>
+        <div class="gold-n-pills">${[2,3,4].map(n => `<button type="button" class="gold-n-btn ${goldComboN===n?'on':''}" data-goldn="${n}" ${goldUniquePool.length<n?'disabled':''}>${n}J</button>`).join('')}</div>
+        <span class="fund-pill ${goldCombo.avgFund>=60?'high':''}">📊 Fund. ${goldCombo.avgFund}/100</span>
+      </div>
+      <span class="odd-chip">@${goldCombo.odd.toFixed(2)}</span>
+    </div>
+    <div class="gold-legs">${goldCombo.items.map(renderGoldLegRow).join('')}</div>
+    <div class="m" style="margin-top:4px">Prob. conjunta <b>${pc(goldCombo.prob)}</b> · EV <b style="color:${goldCombo.evVal>=0?'var(--g)':'var(--red)'}">${sgn(goldCombo.evVal)}</b> · Sem correlação</div>
+    <div class="act-row gold-acts">
+      <button type="button" class="btn-pri" data-addcombo="${goldCombo.ids}">+ Boletim</button>
+      <button type="button" data-simleg="${goldCombo.ids}">🧪 10 000×</button>
+      <button type="button" data-r="${goldCombo.ids}">+ Banca</button>
+    </div>
+  </div>` : '';
+
+  const goldHtml = (goldSingleCard || goldDoubleCard || goldComboCard)
+    ? `<div class="gold-trio">${goldSingleCard}${goldDoubleCard}${goldComboCard}</div>`
+    : '';
 
   // Ligas disponíveis para o dropdown (respeitando desporto selecionado)
   const lgCounts = {};
@@ -3871,10 +3997,11 @@ function xray(id){
 
 // ---------- Eventos Globais ----------
 document.addEventListener('click', e => {
-  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-resetodd],[data-clrsearch],[data-expbet],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-followag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd],[data-livematch],[data-livetab],[data-refreshdetail],[data-favteam],[data-jumpres],[data-cview]');
+  const el = e.target.closest('[data-t],[data-a],[data-x],[data-r],[data-f],[data-w],[data-s],[data-resetodd],[data-clrsearch],[data-expbet],[data-gs],[data-ag],[data-sf],[data-o],[data-slip],[data-addcombo],[data-ask],[data-expand],[data-remleg],[data-swap],[data-simask],[data-simag],[data-genag],[data-followag],[data-delbet],[data-jumpag],[data-simleg],[data-lvsp],[data-ressp],[data-loadodd],[data-livematch],[data-livetab],[data-refreshdetail],[data-favteam],[data-goldn],[data-jumpres],[data-cview]');
   if(!el)return;
   if(el.tagName==='A')e.preventDefault();
   const d=el.dataset,a=d.a;
+  if(d.goldn){goldComboN=clamp(+d.goldn||3,2,4);render();return}
   if(d.favteam){e.stopPropagation();toggleFavTeam(d.favteam);render();return}
   if(d.livetab){activeMatchTab=d.livetab;renderLiveMatchModal();return}
   if(d.refreshdetail){openLiveMatchModal(d.refreshdetail,true);return}
