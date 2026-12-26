@@ -49,16 +49,16 @@
       "w": 2,
       "pnl": 0.77
     },
-    "totalUpdates": 3,
-    "lastLearnedAt": 1798228245317
+    "totalUpdates": 4,
+    "lastLearnedAt": 1798243204413
   },
   "brain": {
     "pillarWeights": {
-      "form": 0.865,
-      "off": 1.081,
-      "def": 1.001,
-      "home": 0.949,
-      "inj": 1.309,
+      "form": 0.875,
+      "off": 1.079,
+      "def": 1.005,
+      "home": 0.963,
+      "inj": 1.307,
       "h2hRest": 1.177
     },
     "leagueWeights": {
@@ -69,13 +69,13 @@
       "B|h2h": 1.02,
       "B|totals": 0.96
     },
-    "brierModel": 9.428317,
-    "brierMarket": 9.428317,
-    "logLossModel": 26.574807,
-    "logLossMarket": 26.574807,
-    "evalCount": 41,
+    "brierModel": 9.626137,
+    "brierMarket": 9.626137,
+    "logLossModel": 27.330021,
+    "logLossMarket": 27.330021,
+    "evalCount": 43,
     "ownEvalCount": 3,
-    "shadowEvalCount": 38,
+    "shadowEvalCount": 40,
     "episodicMemory": [
       {
         "date": "2026-12-24",
@@ -128,7 +128,9 @@
       "own:sim_1798032803479_1ox7y",
       "sh:869555c0d043b4f1e82dd6bba2a02ee4:totals:under:229.5",
       "sh:869555c0d043b4f1e82dd6bba2a02ee4:h2h:home:",
-      "sh:a6555e8b7252dfb32f1817fc8c59ad83:h2h:away:"
+      "sh:a6555e8b7252dfb32f1817fc8c59ad83:h2h:away:",
+      "sh:d60e7fc0690e4dff121a086395e24de4:h2h:away:",
+      "sh:d60e7fc0690e4dff121a086395e24de4:h2h:home:"
     ]
   },
   "bankHistory": [
@@ -149,9 +151,33 @@
       "bank": 100.77,
       "greens": 2,
       "reds": 1
+    },
+    {
+      "date": "2026-12-26",
+      "bank": 100.77,
+      "greens": 2,
+      "reds": 1
     }
   ],
   "journal": [
+    {
+      "date": "2026-12-26",
+      "at": 1798243204434,
+      "settled": 0,
+      "greens": 0,
+      "reds": 0,
+      "voids": 0,
+      "pnl": 0,
+      "bank": 100.77,
+      "lessons": [
+        "3/4 apostas resolvidas nos últimos 30 dias para recalibração global.",
+        "Brier IA 0.224 vs Mercado 0.224 (3 próprias + 40 observadas).",
+        "CLV médio: -0.5% em 11 apostas (0% acima do fecho)."
+      ],
+      "changes": [
+        "🧠 Gradiente IA: +0 aposta(s) própria(s) e +2 observada(s) (shadow)"
+      ]
+    },
     {
       "date": "2026-12-25",
       "at": 1798228245317,

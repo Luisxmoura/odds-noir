@@ -1,6 +1,14 @@
 {
-  "updatedAt": 1798228245342,
+  "updatedAt": 1798243204436,
   "alerts": [
+    {
+      "id": "set_sim_basket_1798128222555_tlmi_GREEN",
+      "type": "settled",
+      "at": 1798243204435,
+      "title": "🟢 GREEN (+4.08€) — 🏀 Especialista Basket",
+      "body": "Vencedor Boston Celtics (Boston Celtics - Miami Heat) · 🏁 131 - 85 · Banca 103.08€",
+      "badge": "🟢 GREEN"
+    },
     {
       "id": "conv_sim_conservador_1798215113032_d94h",
       "type": "conviction",
