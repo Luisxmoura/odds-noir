@@ -138,7 +138,7 @@ async function runWorkersAI(systemPrompt, contents, aiBinding) {
   throw lastErr || new Error('Workers AI indisponível.');
 }
 
-const SITE_BASE = 'https://luisxmoura.github.io/odds-noir';
+const SITE_BASE = 'https://luisxmoura.github.io/prognostik';
 const EUROLEAGUE_LIVE_URL = 'https://feeds.incrowdsports.com/provider/euroleague-feeds/v2/competitions/E/seasons/E2026/games?limit=400';
 const TG_ESPN_LEAGUES = [
   { path: 'basketball/nba', sport: 'B', league: 'NBA' },

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const WORKER_WEBHOOK_URL = 'https://prognostik-gemini-proxy.nuvio-iptv-worker.workers.dev/telegram';
-const REPO = 'Luisxmoura/odds-noir';
+const REPO = 'Luisxmoura/prognostik';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKER_DIR = resolve(ROOT, 'worker');
 
