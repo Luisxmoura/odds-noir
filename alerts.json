@@ -1,6 +1,30 @@
 {
-  "updatedAt": 1798243204436,
+  "updatedAt": 1798256081480,
   "alerts": [
+    {
+      "id": "set_sim_basket_1798128222555_vgxe_RED",
+      "type": "settled",
+      "at": 1798256081478,
+      "title": "🔴 RED (-10.00€) — 🏀 Especialista Basket",
+      "body": "Los Angeles Lakers -3.5 (Los Angeles Lakers - Philadelphia 76ers) · 🏁 104 - 126 · Banca 93.08€",
+      "badge": "🔴 RED"
+    },
+    {
+      "id": "set_sim_conservador_1798128222555_06r0_RED",
+      "type": "settled",
+      "at": 1798256081478,
+      "title": "🔴 RED (-10.00€) — 🛡️ O Conservador",
+      "body": "Vencedor Los Angeles Lakers (Los Angeles Lakers - Philadelphia 76ers) · 🏁 104 - 126 · Banca 91.59€",
+      "badge": "🔴 RED"
+    },
+    {
+      "id": "set_tk_combinadas_1798128222555_2_RED",
+      "type": "settled",
+      "at": 1798256081478,
+      "title": "🔴 RED (-5.50€) — 🎯 Estrategista Combinadas",
+      "body": "Tripla Estrategista Combinadas · Banca 93.50€",
+      "badge": "🔴 RED"
+    },
     {
       "id": "set_sim_basket_1798128222555_tlmi_GREEN",
       "type": "settled",
@@ -175,14 +199,6 @@
       "at": 1798118039378,
       "title": "🚑 Baixa crítica: Orlando Magic",
       "body": "Franz Wagner (24.7 pts · 36 min) — Out para Orlando Magic - Charlotte Hornets",
-      "badge": "🚑 Baixa crítica"
-    },
-    {
-      "id": "inj_338167cb668384462a7a143b13009b8f_away_moussa_diabate",
-      "type": "injury",
-      "at": 1798118039378,
-      "title": "🚑 Baixa crítica: Charlotte Hornets",
-      "body": "Moussa Diabate (9.8 pts · 30 min) — Out para Orlando Magic - Charlotte Hornets",
       "badge": "🚑 Baixa crítica"
     }
   ]

@@ -1,64 +1,64 @@
 {
-  "updatedAt": 1798243205038,
+  "updatedAt": 1798256082016,
   "bankStart": 100,
-  "bankCurrent": 104.07,
+  "bankCurrent": 78.57,
   "model": {
     "version": 1,
-    "settledCount": 122,
-    "greens": 61,
-    "reds": 61,
-    "voids": 0,
-    "brierSum": 29.064861,
-    "brierBaseSum": 29.068363,
-    "slope": 1.0138,
+    "settledCount": 132,
+    "greens": 66,
+    "reds": 66,
+    "voids": 18,
+    "brierSum": 31.786504,
+    "brierBaseSum": 31.814147,
+    "slope": 1.002,
     "buckets": {
       "sp:B": {
-        "n": 122,
-        "w": 61,
-        "e": 61.0001,
-        "pnl": -2.95,
-        "staked": 122,
+        "n": 132,
+        "w": 66,
+        "e": 66.0001,
+        "pnl": -2.66,
+        "staked": 132,
         "bias": 0
       },
       "sm:B_totals_under": {
-        "n": 37,
+        "n": 39,
         "w": 21,
-        "e": 18.4467,
-        "pnl": 4.02,
-        "staked": 37,
-        "bias": 0.2353
+        "e": 19.4477,
+        "pnl": 2.02,
+        "staked": 39,
+        "bias": 0.1368
       },
       "od:mid": {
-        "n": 93,
-        "w": 46,
-        "e": 47.4035,
-        "pnl": -4.32,
-        "staked": 93,
-        "bias": -0.0565
+        "n": 102,
+        "w": 50,
+        "e": 52.0099,
+        "pnl": -5.53,
+        "staked": 102,
+        "bias": -0.0742
       },
       "sm:B_totals_over": {
-        "n": 37,
-        "w": 16,
-        "e": 18.5533,
-        "pnl": -5.83,
-        "staked": 37,
-        "bias": -0.2353
+        "n": 39,
+        "w": 18,
+        "e": 19.5523,
+        "pnl": -3.94,
+        "staked": 39,
+        "bias": -0.1368
       },
       "sm:B_h2h": {
-        "n": 44,
-        "w": 22,
-        "e": 22.0001,
-        "pnl": -1.07,
-        "staked": 44,
+        "n": 46,
+        "w": 23,
+        "e": 23.0001,
+        "pnl": -0.57,
+        "staked": 46,
         "bias": 0
       },
       "od:dog": {
-        "n": 19,
-        "w": 7,
-        "e": 6.2206,
-        "pnl": 0.71,
-        "staked": 19,
-        "bias": 0.1348
+        "n": 20,
+        "w": 8,
+        "e": 6.6142,
+        "pnl": 2.21,
+        "staked": 20,
+        "bias": 0.2299
       },
       "od:fav": {
         "n": 10,
@@ -69,11 +69,11 @@
         "bias": 0.1765
       },
       "sm:B_spreads": {
-        "n": 4,
-        "w": 2,
-        "e": 2,
-        "pnl": -0.07,
-        "staked": 4,
+        "n": 8,
+        "w": 4,
+        "e": 4,
+        "pnl": -0.17,
+        "staked": 8,
         "bias": 0
       }
     }
@@ -743,10 +743,10 @@
       "stakeTier": "alta",
       "stakeReason": "Convicção alta (10.0% banca · Fund. 92)",
       "createdAt": 1798128222555,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0,
+      "status": "RED",
+      "score": "104 - 126",
+      "settledAt": 1798256081170,
+      "pnl": -10,
       "closeOdd": 1.92,
       "clv": 0
     },
@@ -1354,10 +1354,10 @@
       "stakeTier": "alta",
       "stakeReason": "Convicção alta (10.0% banca · Fund. 92)",
       "createdAt": 1798128222555,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
-      "pnl": 0,
+      "status": "RED",
+      "score": "104 - 126",
+      "settledAt": 1798256081171,
+      "pnl": -10,
       "closeOdd": 1.96,
       "clv": -0.148
     },
@@ -1760,9 +1760,9 @@
       "conf": 58,
       "stake": 1,
       "createdAt": 1798030433303,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
+      "status": "VOID",
+      "score": "Sem resultado oficial disponível (stake devolvida)",
+      "settledAt": 1798256081171,
       "pnl": 0,
       "legacy": true
     },
@@ -1789,9 +1789,9 @@
       "conf": 58,
       "stake": 1,
       "createdAt": 1798030433303,
-      "status": "PENDING",
-      "score": null,
-      "settledAt": null,
+      "status": "VOID",
+      "score": "Sem resultado oficial disponível (stake devolvida)",
+      "settledAt": 1798256081171,
       "pnl": 0,
       "legacy": true
     },
@@ -2396,9 +2396,9 @@
       "stakeReason": "Convicção media (6.5% banca · Fund. 84)",
       "fundScore": 84,
       "createdAt": 1798128222555,
-      "status": "PENDING",
-      "settledAt": null,
-      "pnl": 0,
+      "status": "RED",
+      "settledAt": 1798256081171,
+      "pnl": -5.5,
       "legs": [
         {
           "key": "328eadc860cab9e8fb910ea92bc52281:dc:dcx2:",
@@ -2489,8 +2489,8 @@
             }
           },
           "formNote": "Forma U5: VVVVD vs DDVDD · FG%/3P%: 47.9%/36.2% vs 45.8%/34% · Médico: casa 0.7 vs fora 5.9 imp. · Fund. 92/100 (+10.0%)",
-          "status": "PENDING",
-          "score": null,
+          "status": "RED",
+          "score": "104 - 126",
           "closeOdd": 1.96,
           "clv": -0.148
         },

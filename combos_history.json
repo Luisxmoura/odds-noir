@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798243205006,
+  "updatedAt": 1798256082010,
   "days": [
     {
       "date": "2026-12-26",
@@ -788,9 +788,9 @@
           "pModel": 0.5034,
           "ev": -0.0133,
           "stake": 10,
-          "pnl": 0,
-          "status": "PENDING",
-          "settledAt": null,
+          "pnl": -10,
+          "status": "RED",
+          "settledAt": 1798256081441,
           "legs": [
             {
               "key": "dfd908bad3a3bfcae9e08bf128273b18:h2h:home:",
@@ -808,8 +808,8 @@
               "label": "Vencedor Los Angeles Lakers",
               "odd": 1.34,
               "pModel": 0.7343,
-              "status": "PENDING",
-              "score": null
+              "status": "RED",
+              "score": "104 - 126"
             },
             {
               "key": "d60e7fc0690e4dff121a086395e24de4:h2h:home:",
